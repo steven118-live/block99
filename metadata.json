@@ -1,0 +1,6 @@
+{
+  "name": "方塊極速99",
+  "description": "經典霓虹寶石風格俄羅斯方塊，挑戰99關漸速關卡、動態激昂配樂與本機排行榜。",
+  "requestFramePermissions": [],
+  "majorCapabilities": ["MAJOR_CAPABILITY_SERVER_SIDE_GEMINI_API"]
+}

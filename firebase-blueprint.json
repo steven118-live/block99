@@ -1,0 +1,98 @@
+{
+  "entities": {
+    "LeaderboardEntry": {
+      "title": "LeaderboardEntry",
+      "description": "Public non-PII high-score record for a player on the global NeonBlocks99 leaderboard.",
+      "type": "object",
+      "properties": {
+        "userId": {
+          "type": "string",
+          "description": "Authenticated Firebase UID owning this leaderboard entry."
+        },
+        "displayName": {
+          "type": "string",
+          "description": "Player display name shown on the leaderboard (1-40 chars, no PII)."
+        },
+        "score": {
+          "type": "integer",
+          "description": "Highest score achieved (0-99999999)."
+        },
+        "level": {
+          "type": "integer",
+          "description": "Highest level reached in that best run (1-99)."
+        },
+        "lines": {
+          "type": "integer",
+          "description": "Total lines cleared in that best run (0-99999)."
+        },
+        "maxCombo": {
+          "type": "integer",
+          "description": "Longest consecutive line-clear combo in that best run (0-999)."
+        },
+        "createdAt": {
+          "type": "string",
+          "format": "date-time",
+          "description": "Server timestamp when entry was created (FieldValue.serverTimestamp())."
+        },
+        "updatedAt": {
+          "type": "string",
+          "format": "date-time",
+          "description": "Server timestamp when entry was last updated (FieldValue.serverTimestamp())."
+        }
+      },
+      "required": ["userId", "displayName", "score", "level", "lines", "maxCombo", "createdAt", "updatedAt"]
+    },
+    "UserProgress": {
+      "title": "UserProgress",
+      "description": "Owner-only career statistics and preferences for a signed-in player.",
+      "type": "object",
+      "properties": {
+        "userId": {
+          "type": "string",
+          "description": "Authenticated Firebase UID matching document path."
+        },
+        "displayName": {
+          "type": "string",
+          "description": "Player display name (1-40 chars)."
+        },
+        "bestScore": {
+          "type": "integer",
+          "description": "All-time personal best score (0-99999999)."
+        },
+        "highestLevel": {
+          "type": "integer",
+          "description": "Highest level unlocked or reached (1-99)."
+        },
+        "totalLines": {
+          "type": "integer",
+          "description": "Cumulative lines cleared across all games."
+        },
+        "totalGames": {
+          "type": "integer",
+          "description": "Cumulative completed games."
+        },
+        "createdAt": {
+          "type": "string",
+          "format": "date-time",
+          "description": "Server timestamp when profile was created (FieldValue.serverTimestamp())."
+        },
+        "updatedAt": {
+          "type": "string",
+          "format": "date-time",
+          "description": "Server timestamp when profile was last updated (FieldValue.serverTimestamp())."
+        }
+      },
+      "required": ["userId", "displayName", "bestScore", "highestLevel", "totalLines", "totalGames", "createdAt", "updatedAt"]
+    }
+  },
+  "firestore": {
+    "/leaderboard/{userId}": {
+      "schema": { "$ref": "#/entities/LeaderboardEntry" },
+      "description": "One public non-PII high-score record per player, writable only by its owner."
+    },
+    "/users/{userId}": {
+      "schema": { "$ref": "#/entities/UserProgress" },
+      "description": "Private owner-only career statistics and player progress document."
+    }
+  }
+}

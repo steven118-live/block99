@@ -1,0 +1,243 @@
+package com.example
+
+import android.os.Bundle
+import androidx.activity.ComponentActivity
+import androidx.activity.SystemBarStyle
+import androidx.activity.compose.BackHandler
+import androidx.activity.compose.setContent
+import androidx.activity.enableEdgeToEdge
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.WindowInsets
+import androidx.compose.foundation.layout.fillMaxHeight
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.safeDrawing
+import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.layout.widthIn
+import androidx.compose.foundation.layout.windowInsetsPadding
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.DisposableEffect
+import androidx.compose.runtime.getValue
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.toArgb
+import androidx.compose.ui.unit.dp
+import androidx.lifecycle.Lifecycle
+import androidx.lifecycle.LifecycleEventObserver
+import androidx.lifecycle.ViewModelProvider.AndroidViewModelFactory.Companion.APPLICATION_KEY
+import androidx.lifecycle.compose.LocalLifecycleOwner
+import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import androidx.lifecycle.viewmodel.compose.viewModel
+import androidx.lifecycle.viewmodel.initializer
+import androidx.lifecycle.viewmodel.viewModelFactory
+import com.example.data.GameDatabase
+import com.example.data.GamePreferences
+import com.example.data.GameSaveStore
+import com.example.data.LeaderboardRepository
+import com.example.game.GamePhase
+import com.example.ui.game.GameBoardCanvas
+import com.example.ui.game.GameHud
+import com.example.ui.game.GameOverOverlay
+import com.example.ui.game.GameViewModel
+import com.example.ui.game.HexTechBackground
+import com.example.ui.game.LeaderboardOverlay
+import com.example.ui.game.MiniPieceCard
+import com.example.ui.game.PauseOverlay
+import com.example.ui.game.ReadyOverlay
+import com.example.ui.game.StageClearOverlay
+import com.example.ui.game.TouchControls
+import com.example.ui.theme.NeonBlocks99Theme
+
+class MainActivity : ComponentActivity() {
+    override fun onCreate(savedInstanceState: Bundle?) {
+        super.onCreate(savedInstanceState)
+        enableEdgeToEdge(
+            statusBarStyle = SystemBarStyle.dark(Color.Transparent.toArgb()),
+            navigationBarStyle = SystemBarStyle.dark(Color.Transparent.toArgb()),
+        )
+        setContent {
+            NeonBlocks99Theme {
+                GameScreen()
+            }
+        }
+    }
+}
+
+@Composable
+private fun GameScreen() {
+    val vm: GameViewModel = viewModel(
+        factory = viewModelFactory {
+            initializer {
+                val app = checkNotNull(this[APPLICATION_KEY]) {
+                    "APPLICATION_KEY missing from CreationExtras"
+                }
+                val db = GameDatabase.getInstance(app.applicationContext)
+                GameViewModel(
+                    repository = LeaderboardRepository(db.scoreDao()),
+                    preferences = GamePreferences(app.applicationContext),
+                    saveStore = GameSaveStore(app.applicationContext),
+                )
+            }
+        },
+    )
+
+    val snapshot by vm.snapshot.collectAsStateWithLifecycle()
+    val settings by vm.settings.collectAsStateWithLifecycle()
+    val selectedMode by vm.selectedMode.collectAsStateWithLifecycle()
+    val selectedStageTarget by vm.selectedStageTarget.collectAsStateWithLifecycle()
+    val bonusModeEnabled by vm.bonusModeEnabled.collectAsStateWithLifecycle()
+    val selectedStartLevel by vm.selectedStartLevel.collectAsStateWithLifecycle()
+    val savedGame by vm.savedGame.collectAsStateWithLifecycle()
+    val showLeaderboard by vm.showLeaderboard.collectAsStateWithLifecycle()
+    val leaderboardState by vm.leaderboardState.collectAsStateWithLifecycle()
+    val saveStatus by vm.saveStatus.collectAsStateWithLifecycle()
+
+    // Pause and persist game cleanly when app moves to background
+    val lifecycleOwner = LocalLifecycleOwner.current
+    DisposableEffect(lifecycleOwner, vm) {
+        val observer = LifecycleEventObserver { _, event ->
+            when (event) {
+                Lifecycle.Event.ON_PAUSE, Lifecycle.Event.ON_STOP -> vm.pauseIfPlaying()
+                Lifecycle.Event.ON_RESUME -> vm.onAppResumed()
+                else -> Unit
+            }
+        }
+        lifecycleOwner.lifecycle.addObserver(observer)
+        onDispose { lifecycleOwner.lifecycle.removeObserver(observer) }
+    }
+
+    // Pressing the Android back button during active play pauses & saves
+    BackHandler(enabled = snapshot.phase == GamePhase.PLAYING && !showLeaderboard) {
+        vm.pauseGame()
+    }
+
+    HexTechBackground(
+        intensityPulse = snapshot.levelUpPulse,
+        isDanger = snapshot.isDanger,
+    ) {
+        Box(
+            modifier = Modifier
+                .fillMaxSize()
+                .windowInsetsPadding(WindowInsets.safeDrawing),
+            contentAlignment = Alignment.Center,
+        ) {
+            Column(
+                modifier = Modifier
+                    .fillMaxSize()
+                    .widthIn(max = 560.dp)
+                    .padding(horizontal = 10.dp, vertical = 6.dp),
+                verticalArrangement = Arrangement.spacedBy(8.dp),
+                horizontalAlignment = Alignment.CenterHorizontally,
+            ) {
+                GameHud(
+                    snapshot = snapshot,
+                    musicEnabled = settings.musicEnabled,
+                    sfxEnabled = settings.sfxEnabled,
+                    onTogglePause = vm::togglePause,
+                    onOpenLeaderboard = vm::openLeaderboard,
+                    onToggleMusic = vm::toggleMusic,
+                    onToggleSfx = vm::toggleSfx,
+                )
+
+                Row(
+                    modifier = Modifier
+                        .weight(1f)
+                        .fillMaxWidth(),
+                    horizontalArrangement = Arrangement.spacedBy(6.dp, Alignment.CenterHorizontally),
+                    verticalAlignment = Alignment.Top,
+                ) {
+                    MiniPieceCard(
+                        title = "HOLD",
+                        pieces = listOf(snapshot.holdPiece),
+                        dimmed = !snapshot.canHold,
+                        onClick = if (snapshot.phase == GamePhase.PLAYING) vm::hold else null,
+                        modifier = Modifier.width(62.dp),
+                    )
+
+                    GameBoardCanvas(
+                        snapshot = snapshot,
+                        modifier = Modifier
+                            .fillMaxHeight()
+                            .weight(1f, fill = false),
+                        onTapRotate = vm::rotate,
+                        onMoveLeft = vm::moveLeft,
+                        onMoveRight = vm::moveRight,
+                        onSoftDrop = vm::softDrop,
+                        onHardDrop = vm::hardDrop,
+                    )
+
+                    MiniPieceCard(
+                        title = "NEXT",
+                        pieces = snapshot.nextQueue.take(3),
+                        modifier = Modifier.width(62.dp),
+                    )
+                }
+
+                TouchControls(
+                    enabled = snapshot.phase == GamePhase.PLAYING && !showLeaderboard,
+                    onMoveLeft = vm::moveLeft,
+                    onMoveRight = vm::moveRight,
+                    onSoftDrop = vm::softDrop,
+                    onHardDrop = vm::hardDrop,
+                    onRotate = vm::rotate,
+                    onHold = vm::hold,
+                    modifier = Modifier.padding(bottom = 4.dp),
+                )
+            }
+
+            when {
+                showLeaderboard -> LeaderboardOverlay(
+                    state = leaderboardState,
+                    onClearAll = vm::clearLeaderboard,
+                    onDismiss = vm::closeLeaderboard,
+                )
+                snapshot.phase == GamePhase.READY -> ReadyOverlay(
+                    playerName = settings.playerName,
+                    selectedMode = selectedMode,
+                    selectedStageTarget = selectedStageTarget,
+                    bonusModeEnabled = bonusModeEnabled,
+                    selectedLevel = selectedStartLevel,
+                    highestUnlockedLevel = vm.highestUnlockedLevel(),
+                    bestScore = snapshot.bestScore,
+                    savedGame = savedGame,
+                    onPlayerNameChange = vm::updatePlayerName,
+                    onSelectMode = vm::selectGameMode,
+                    onSelectStageTarget = vm::selectStageTargetLines,
+                    onToggleBonusMode = vm::setBonusModeEnabled,
+                    onSelectLevel = vm::selectStartLevel,
+                    onResumeSaved = vm::resumeSavedGame,
+                    onStart = vm::startNewGame,
+                    onOpenLeaderboard = vm::openLeaderboard,
+                )
+                snapshot.phase == GamePhase.STAGE_CLEAR -> StageClearOverlay(
+                    snapshot = snapshot,
+                    onNextStage = vm::continueToNextStage,
+                    onReturnToTitle = vm::returnToTitle,
+                )
+                snapshot.phase == GamePhase.PAUSED -> PauseOverlay(
+                    snapshot = snapshot,
+                    musicEnabled = settings.musicEnabled,
+                    sfxEnabled = settings.sfxEnabled,
+                    onResume = vm::resumeGame,
+                    onRestart = vm::startNewGame,
+                    onToggleMusic = vm::toggleMusic,
+                    onToggleSfx = vm::toggleSfx,
+                    onOpenLeaderboard = vm::openLeaderboard,
+                    onReturnToTitle = vm::returnToTitle,
+                )
+                snapshot.phase == GamePhase.GAME_OVER || snapshot.phase == GamePhase.VICTORY -> GameOverOverlay(
+                    snapshot = snapshot,
+                    saveStatus = saveStatus,
+                    onPlayAgain = vm::startNewGame,
+                    onReturnToTitle = vm::returnToTitle,
+                    onOpenLeaderboard = vm::openLeaderboard,
+                )
+            }
+        }
+    }
+}

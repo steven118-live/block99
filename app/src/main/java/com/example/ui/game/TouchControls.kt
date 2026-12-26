@@ -1,0 +1,410 @@
+package com.example.ui.game
+
+import androidx.compose.foundation.background
+import androidx.compose.foundation.border
+import androidx.compose.foundation.gestures.detectTapGestures
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.automirrored.filled.KeyboardArrowLeft
+import androidx.compose.material.icons.automirrored.filled.KeyboardArrowRight
+import androidx.compose.material.icons.filled.KeyboardArrowDown
+import androidx.compose.material.icons.filled.KeyboardDoubleArrowDown
+import androidx.compose.material.icons.filled.RotateRight
+import androidx.compose.material.icons.filled.SwapHoriz
+import androidx.compose.material3.Icon
+import androidx.compose.material3.Text
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.rememberCoroutineScope
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.draw.shadow
+import androidx.compose.ui.graphics.Brush
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.vector.ImageVector
+import androidx.compose.ui.input.pointer.pointerInput
+import androidx.compose.ui.platform.testTag
+import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
+import com.example.ui.theme.HudBorderBright
+import com.example.ui.theme.HudBorderCyan
+import com.example.ui.theme.HudNavyFill
+import com.example.ui.theme.PauseBlue
+import com.example.ui.theme.PauseCyan
+import com.example.ui.theme.TextCyanLabel
+import com.example.ui.theme.TextMutedBlue
+import kotlinx.coroutines.delay
+import kotlinx.coroutines.isActive
+import kotlinx.coroutines.launch
+
+/**
+ * Prominent mobile arcade controls with clear Chinese labels:
+ * Left, Right (auto-repeat on hold), Rotate, and instant Hard Drop, plus compact Hold & Soft Drop.
+ */
+@Composable
+fun TouchControls(
+    enabled: Boolean,
+    onMoveLeft: () -> Unit,
+    onMoveRight: () -> Unit,
+    onSoftDrop: () -> Unit,
+    onHardDrop: () -> Unit,
+    onRotate: () -> Unit,
+    onHold: () -> Unit,
+    modifier: Modifier = Modifier,
+) {
+    Column(
+        modifier = modifier
+            .fillMaxWidth()
+            .padding(horizontal = 2.dp),
+        verticalArrangement = Arrangement.spacedBy(8.dp),
+    ) {
+        // Primary row: clear, large 左右移動 / 旋轉 / 直接下降 controls
+        Row(
+            modifier = Modifier.fillMaxWidth(),
+            horizontalArrangement = Arrangement.spacedBy(8.dp),
+            verticalAlignment = Alignment.CenterVertically,
+        ) {
+            LabeledRepeatButton(
+                icon = Icons.AutoMirrored.Filled.KeyboardArrowLeft,
+                label = "左移",
+                contentDescription = "向左移動",
+                enabled = enabled,
+                repeatDelayMs = 140L,
+                repeatIntervalMs = 50L,
+                onAction = onMoveLeft,
+                modifier = Modifier
+                    .weight(1.05f)
+                    .testTag("btn_left"),
+            )
+            LabeledRepeatButton(
+                icon = Icons.AutoMirrored.Filled.KeyboardArrowRight,
+                label = "右移",
+                contentDescription = "向右移動",
+                enabled = enabled,
+                repeatDelayMs = 140L,
+                repeatIntervalMs = 50L,
+                onAction = onMoveRight,
+                modifier = Modifier
+                    .weight(1.05f)
+                    .testTag("btn_right"),
+            )
+            LabeledActionButton(
+                icon = Icons.Filled.RotateRight,
+                label = "旋轉",
+                contentDescription = "旋轉方塊",
+                enabled = enabled,
+                style = ButtonStyle.ROTATE,
+                onClick = onRotate,
+                modifier = Modifier
+                    .weight(1.05f)
+                    .testTag("btn_rotate"),
+            )
+            LabeledActionButton(
+                icon = Icons.Filled.KeyboardDoubleArrowDown,
+                label = "直落",
+                contentDescription = "直接下降到底",
+                enabled = enabled,
+                style = ButtonStyle.HARD_DROP,
+                onClick = onHardDrop,
+                modifier = Modifier
+                    .weight(1.15f)
+                    .testTag("btn_hard_drop"),
+            )
+        }
+
+        // Secondary compact row: Hold & Soft Drop
+        Row(
+            modifier = Modifier.fillMaxWidth(),
+            horizontalArrangement = Arrangement.spacedBy(8.dp),
+        ) {
+            CompactSecondaryRepeatButton(
+                icon = Icons.Filled.KeyboardArrowDown,
+                label = "加速下降",
+                contentDescription = "按住加速下降",
+                enabled = enabled,
+                onAction = onSoftDrop,
+                modifier = Modifier
+                    .weight(1f)
+                    .testTag("btn_soft_drop"),
+            )
+            CompactSecondaryButton(
+                icon = Icons.Filled.SwapHoriz,
+                label = "暫存方塊 (HOLD)",
+                contentDescription = "暫存或交換方塊",
+                enabled = enabled,
+                onClick = onHold,
+                modifier = Modifier
+                    .weight(1f)
+                    .testTag("btn_hold"),
+            )
+        }
+    }
+}
+
+private enum class ButtonStyle { ROTATE, HARD_DROP }
+
+@Composable
+private fun LabeledRepeatButton(
+    icon: ImageVector,
+    label: String,
+    contentDescription: String,
+    enabled: Boolean,
+    repeatDelayMs: Long,
+    repeatIntervalMs: Long,
+    onAction: () -> Unit,
+    modifier: Modifier = Modifier,
+) {
+    val scope = rememberCoroutineScope()
+    val shape = RoundedCornerShape(14.dp)
+
+    Box(
+        modifier = modifier
+            .height(60.dp)
+            .clip(shape)
+            .background(
+                Brush.verticalGradient(
+                    listOf(Color(0xFF0E2960), HudNavyFill),
+                ),
+            )
+            .border(
+                width = 1.8.dp,
+                color = if (enabled) HudBorderCyan else HudBorderCyan.copy(alpha = 0.28f),
+                shape = shape,
+            )
+            .pointerInput(enabled) {
+                if (!enabled) return@pointerInput
+                detectTapGestures(
+                    onPress = {
+                        onAction()
+                        val job = scope.launch {
+                            delay(repeatDelayMs)
+                            while (isActive) {
+                                onAction()
+                                delay(repeatIntervalMs)
+                            }
+                        }
+                        try {
+                            tryAwaitRelease()
+                        } finally {
+                            job.cancel()
+                        }
+                    },
+                )
+            },
+        contentAlignment = Alignment.Center,
+    ) {
+        Column(
+            horizontalAlignment = Alignment.CenterHorizontally,
+            verticalArrangement = Arrangement.Center,
+        ) {
+            Icon(
+                imageVector = icon,
+                contentDescription = contentDescription,
+                tint = if (enabled) HudBorderBright else HudBorderCyan.copy(alpha = 0.35f),
+                modifier = Modifier.size(28.dp),
+            )
+            Text(
+                text = label,
+                color = if (enabled) TextCyanLabel else TextMutedBlue.copy(alpha = 0.4f),
+                fontSize = 11.sp,
+                fontWeight = FontWeight.Bold,
+                maxLines = 1,
+            )
+        }
+    }
+}
+
+@Composable
+private fun LabeledActionButton(
+    icon: ImageVector,
+    label: String,
+    contentDescription: String,
+    enabled: Boolean,
+    style: ButtonStyle,
+    onClick: () -> Unit,
+    modifier: Modifier = Modifier,
+) {
+    val shape = RoundedCornerShape(14.dp)
+    val isDrop = style == ButtonStyle.HARD_DROP
+    val bgBrush = when {
+        !enabled -> Brush.verticalGradient(listOf(HudNavyFill, HudNavyFill))
+        isDrop -> Brush.verticalGradient(listOf(PauseCyan, PauseBlue))
+        else -> Brush.verticalGradient(listOf(Color(0xFF7B44E8), Color(0xFF3E1996)))
+    }
+    val borderColor = when {
+        !enabled -> HudBorderCyan.copy(alpha = 0.28f)
+        isDrop -> Color.White.copy(alpha = 0.8f)
+        else -> Color(0xFFD2B2FF)
+    }
+    val fgColor = when {
+        !enabled -> HudBorderCyan.copy(alpha = 0.35f)
+        isDrop -> Color(0xFF041736)
+        else -> Color.White
+    }
+
+    Box(
+        modifier = modifier
+            .height(60.dp)
+            .then(
+                if (enabled) {
+                    Modifier.shadow(
+                        elevation = 8.dp,
+                        shape = shape,
+                        ambientColor = if (isDrop) PauseCyan else Color(0xFF9E66FF),
+                        spotColor = if (isDrop) PauseCyan else Color(0xFF9E66FF),
+                    )
+                } else {
+                    Modifier
+                },
+            )
+            .clip(shape)
+            .background(bgBrush)
+            .border(width = 2.dp, color = borderColor, shape = shape)
+            .pointerInput(enabled) {
+                if (!enabled) return@pointerInput
+                detectTapGestures(onTap = { onClick() })
+            },
+        contentAlignment = Alignment.Center,
+    ) {
+        Column(
+            horizontalAlignment = Alignment.CenterHorizontally,
+            verticalArrangement = Arrangement.Center,
+        ) {
+            Icon(
+                imageVector = icon,
+                contentDescription = contentDescription,
+                tint = fgColor,
+                modifier = Modifier.size(28.dp),
+            )
+            Text(
+                text = label,
+                color = fgColor,
+                fontSize = 11.sp,
+                fontWeight = FontWeight.Bold,
+                maxLines = 1,
+            )
+        }
+    }
+}
+
+@Composable
+private fun CompactSecondaryRepeatButton(
+    icon: ImageVector,
+    label: String,
+    contentDescription: String,
+    enabled: Boolean,
+    onAction: () -> Unit,
+    modifier: Modifier = Modifier,
+) {
+    val scope = rememberCoroutineScope()
+    val shape = RoundedCornerShape(10.dp)
+
+    Box(
+        modifier = modifier
+            .height(48.dp)
+            .clip(shape)
+            .background(HudNavyFill.copy(alpha = 0.9f))
+            .border(
+                width = 1.2.dp,
+                color = if (enabled) HudBorderCyan.copy(alpha = 0.72f) else HudBorderCyan.copy(alpha = 0.25f),
+                shape = shape,
+            )
+            .pointerInput(enabled) {
+                if (!enabled) return@pointerInput
+                detectTapGestures(
+                    onPress = {
+                        onAction()
+                        val job = scope.launch {
+                            delay(75L)
+                            while (isActive) {
+                                onAction()
+                                delay(42L)
+                            }
+                        }
+                        try {
+                            tryAwaitRelease()
+                        } finally {
+                            job.cancel()
+                        }
+                    },
+                )
+            },
+        contentAlignment = Alignment.Center,
+    ) {
+        Row(
+            horizontalArrangement = Arrangement.spacedBy(4.dp),
+            verticalAlignment = Alignment.CenterVertically,
+        ) {
+            Icon(
+                imageVector = icon,
+                contentDescription = contentDescription,
+                tint = if (enabled) TextCyanLabel else TextMutedBlue.copy(alpha = 0.4f),
+                modifier = Modifier.size(20.dp),
+            )
+            Text(
+                text = label,
+                color = if (enabled) TextCyanLabel else TextMutedBlue.copy(alpha = 0.4f),
+                fontSize = 12.sp,
+                fontWeight = FontWeight.Bold,
+                maxLines = 1,
+            )
+        }
+    }
+}
+
+@Composable
+private fun CompactSecondaryButton(
+    icon: ImageVector,
+    label: String,
+    contentDescription: String,
+    enabled: Boolean,
+    onClick: () -> Unit,
+    modifier: Modifier = Modifier,
+) {
+    val shape = RoundedCornerShape(10.dp)
+
+    Box(
+        modifier = modifier
+            .height(48.dp)
+            .clip(shape)
+            .background(HudNavyFill.copy(alpha = 0.9f))
+            .border(
+                width = 1.2.dp,
+                color = if (enabled) HudBorderCyan.copy(alpha = 0.72f) else HudBorderCyan.copy(alpha = 0.25f),
+                shape = shape,
+            )
+            .pointerInput(enabled) {
+                if (!enabled) return@pointerInput
+                detectTapGestures(onTap = { onClick() })
+            },
+        contentAlignment = Alignment.Center,
+    ) {
+        Row(
+            horizontalArrangement = Arrangement.spacedBy(4.dp),
+            verticalAlignment = Alignment.CenterVertically,
+        ) {
+            Icon(
+                imageVector = icon,
+                contentDescription = contentDescription,
+                tint = if (enabled) TextCyanLabel else TextMutedBlue.copy(alpha = 0.4f),
+                modifier = Modifier.size(20.dp),
+            )
+            Text(
+                text = label,
+                color = if (enabled) TextCyanLabel else TextMutedBlue.copy(alpha = 0.4f),
+                fontSize = 12.sp,
+                fontWeight = FontWeight.Bold,
+                maxLines = 1,
+            )
+        }
+    }
+}
