@@ -4,8 +4,10 @@ import android.os.Bundle
 import androidx.activity.ComponentActivity
 import androidx.activity.SystemBarStyle
 import androidx.activity.compose.BackHandler
+import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.compose.setContent
 import androidx.activity.enableEdgeToEdge
+import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -35,6 +37,7 @@ import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.lifecycle.viewmodel.compose.viewModel
 import androidx.lifecycle.viewmodel.initializer
 import androidx.lifecycle.viewmodel.viewModelFactory
+import com.example.data.CustomMusicStore
 import com.example.data.GameDatabase
 import com.example.data.GamePreferences
 import com.example.data.GameSaveStore
@@ -81,6 +84,7 @@ private fun GameScreen() {
                     repository = LeaderboardRepository(db.scoreDao()),
                     preferences = GamePreferences(app.applicationContext),
                     saveStore = GameSaveStore(app.applicationContext),
+                    customMusicStore = CustomMusicStore(app.applicationContext),
                 )
             }
         },
@@ -96,6 +100,19 @@ private fun GameScreen() {
     val showLeaderboard by vm.showLeaderboard.collectAsStateWithLifecycle()
     val leaderboardState by vm.leaderboardState.collectAsStateWithLifecycle()
     val saveStatus by vm.saveStatus.collectAsStateWithLifecycle()
+    val customMusicNotice by vm.customMusicNotice.collectAsStateWithLifecycle()
+
+    // Zero-permission SAF document picker for user's local .mp3 music file
+    val mp3PickerLauncher = rememberLauncherForActivityResult(
+        contract = ActivityResultContracts.OpenDocument(),
+    ) { uri ->
+        if (uri != null) {
+            vm.importCustomMusic(uri)
+        }
+    }
+    val launchMp3Picker: () -> Unit = {
+        mp3PickerLauncher.launch(arrayOf("audio/mpeg", "audio/mp3", "audio/*"))
+    }
 
     // Pause and persist game cleanly when app moves to background
     val lifecycleOwner = LocalLifecycleOwner.current
@@ -138,6 +155,7 @@ private fun GameScreen() {
                     snapshot = snapshot,
                     musicEnabled = settings.musicEnabled,
                     sfxEnabled = settings.sfxEnabled,
+                    customMusicName = settings.customMusicName,
                     onTogglePause = vm::togglePause,
                     onOpenLeaderboard = vm::openLeaderboard,
                     onToggleMusic = vm::toggleMusic,
@@ -205,13 +223,18 @@ private fun GameScreen() {
                     highestUnlockedLevel = vm.highestUnlockedLevel(),
                     bestScore = snapshot.bestScore,
                     savedGame = savedGame,
+                    customMusicName = settings.customMusicName,
+                    customMusicNotice = customMusicNotice,
                     onPlayerNameChange = vm::updatePlayerName,
                     onSelectMode = vm::selectGameMode,
                     onSelectStageTarget = vm::selectStageTargetLines,
                     onToggleBonusMode = vm::setBonusModeEnabled,
                     onSelectLevel = vm::selectStartLevel,
+                    onPickCustomMusic = launchMp3Picker,
+                    onClearCustomMusic = vm::clearCustomMusic,
                     onResumeSaved = vm::resumeSavedGame,
                     onStart = vm::startNewGame,
+                    onResetAll = vm::resetAllProgressAndSettings,
                     onOpenLeaderboard = vm::openLeaderboard,
                 )
                 snapshot.phase == GamePhase.STAGE_CLEAR -> StageClearOverlay(
@@ -223,10 +246,14 @@ private fun GameScreen() {
                     snapshot = snapshot,
                     musicEnabled = settings.musicEnabled,
                     sfxEnabled = settings.sfxEnabled,
+                    customMusicName = settings.customMusicName,
+                    customMusicNotice = customMusicNotice,
                     onResume = vm::resumeGame,
                     onRestart = vm::startNewGame,
                     onToggleMusic = vm::toggleMusic,
                     onToggleSfx = vm::toggleSfx,
+                    onPickCustomMusic = launchMp3Picker,
+                    onClearCustomMusic = vm::clearCustomMusic,
                     onOpenLeaderboard = vm::openLeaderboard,
                     onReturnToTitle = vm::returnToTitle,
                 )

@@ -24,6 +24,7 @@ data class LocalGameSettings(
     val lastGameMode: GameMode = GameMode.STAGE,
     val lastStageTargetLines: Int = 100,
     val bonusModeEnabled: Boolean = false,
+    val customMusicName: String = "",
 )
 
 class GamePreferences(private val context: Context) {
@@ -35,6 +36,7 @@ class GamePreferences(private val context: Context) {
     private val keyLastGameMode = stringPreferencesKey("last_game_mode")
     private val keyLastStageTargetLines = intPreferencesKey("last_stage_target_lines")
     private val keyBonusModeEnabled = booleanPreferencesKey("bonus_mode_enabled")
+    private val keyCustomMusicName = stringPreferencesKey("custom_music_name")
 
     val settings: Flow<LocalGameSettings> = context.gamePrefsDataStore.data.map { prefs ->
         val rawMode = prefs[keyLastGameMode]
@@ -48,6 +50,7 @@ class GamePreferences(private val context: Context) {
             lastStageTargetLines = (prefs[keyLastStageTargetLines] ?: 100)
                 .coerceIn(MIN_STAGE_TARGET_LINES, MAX_STAGE_TARGET_LINES),
             bonusModeEnabled = prefs[keyBonusModeEnabled] ?: false,
+            customMusicName = prefs[keyCustomMusicName].orEmpty(),
         )
     }
 
@@ -84,6 +87,28 @@ class GamePreferences(private val context: Context) {
     suspend fun setSfxEnabled(enabled: Boolean) {
         context.gamePrefsDataStore.edit { prefs ->
             prefs[keySfxEnabled] = enabled
+        }
+    }
+
+    suspend fun setCustomMusicName(name: String) {
+        context.gamePrefsDataStore.edit { prefs ->
+            prefs[keyCustomMusicName] = name.trim().take(80)
+        }
+    }
+
+    /**
+     * Resets all configurable settings back to defaults while preserving bestScore.
+     */
+    suspend fun resetToDefaults() {
+        context.gamePrefsDataStore.edit { prefs ->
+            prefs[keyPlayerName] = "方塊玩家"
+            prefs[keyMusicEnabled] = true
+            prefs[keySfxEnabled] = true
+            prefs[keyLastGameMode] = GameMode.STAGE.name
+            prefs[keyLastStageTargetLines] = 100
+            prefs[keyBonusModeEnabled] = false
+            prefs[keyHighestLevel] = 1
+            prefs[keyCustomMusicName] = ""
         }
     }
 }

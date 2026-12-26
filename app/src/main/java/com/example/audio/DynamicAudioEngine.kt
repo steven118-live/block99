@@ -3,8 +3,10 @@ package com.example.audio
 import android.media.AudioAttributes
 import android.media.AudioFormat
 import android.media.AudioTrack
+import android.media.MediaPlayer
 import com.example.game.GameEvent
 import com.example.game.LevelCurve
+import java.io.File
 import java.util.concurrent.CopyOnWriteArrayList
 import kotlin.math.PI
 import kotlin.math.exp
@@ -47,6 +49,13 @@ class DynamicAudioEngine {
 
     @Volatile
     private var isDanger = false
+
+    @Volatile
+    private var useCustomMusic = false
+
+    private val mediaLock = Any()
+    private var customPlayer: MediaPlayer? = null
+    private var customPlayerPrepared = false
 
     private var audioThread: Thread? = null
     private val activeSfx = CopyOnWriteArrayList<ActiveSfxVoice>()
@@ -113,15 +122,116 @@ class DynamicAudioEngine {
         audioThread?.interrupt()
         audioThread = null
         activeSfx.clear()
+        synchronized(mediaLock) {
+            releaseCustomPlayerLocked()
+        }
     }
 
     fun setMusicPlaying(active: Boolean) {
         playingMusic = active
+        synchronized(mediaLock) {
+            syncCustomPlayerStateLocked()
+        }
     }
 
     fun setPreferences(musicOn: Boolean, sfxOn: Boolean) {
         musicEnabled = musicOn
         sfxEnabled = sfxOn
+        synchronized(mediaLock) {
+            syncCustomPlayerStateLocked()
+        }
+    }
+
+    /**
+     * Loads a local MP3 file as looping background music while keeping all synth SFX unchanged.
+     * Call from a background thread (e.g., Dispatchers.IO). Pass null to restore built-in music.
+     * Returns true if applied successfully, false if the file could not be decoded.
+     */
+    fun setCustomMusicFile(file: File?): Boolean = synchronized(mediaLock) {
+        releaseCustomPlayerLocked()
+        if (file == null || !file.exists() || file.length() <= 0L) {
+            useCustomMusic = false
+            return@synchronized true
+        }
+        return@synchronized try {
+            val player = MediaPlayer().apply {
+                setAudioAttributes(
+                    AudioAttributes.Builder()
+                        .setUsage(AudioAttributes.USAGE_GAME)
+                        .setContentType(AudioAttributes.CONTENT_TYPE_MUSIC)
+                        .build(),
+                )
+                setDataSource(file.absolutePath)
+                isLooping = true
+                setVolume(0.78f, 0.78f)
+                setOnErrorListener { _, _, _ ->
+                    synchronized(mediaLock) {
+                        releaseCustomPlayerLocked()
+                        useCustomMusic = false
+                    }
+                    true
+                }
+                prepare()
+            }
+            customPlayer = player
+            customPlayerPrepared = true
+            useCustomMusic = true
+            syncCustomPlayerStateLocked()
+            true
+        } catch (_: Throwable) {
+            releaseCustomPlayerLocked()
+            useCustomMusic = false
+            false
+        }
+    }
+
+    fun restartMusicFromBeginning() {
+        synchronized(mediaLock) {
+            val player = customPlayer ?: return
+            if (!customPlayerPrepared) return
+            try {
+                player.seekTo(0)
+            } catch (_: Throwable) {
+                // Safe ignore
+            }
+        }
+    }
+
+    private fun syncCustomPlayerStateLocked() {
+        val player = customPlayer ?: return
+        if (!customPlayerPrepared) return
+        val shouldPlay = playingMusic && musicEnabled && useCustomMusic
+        try {
+            if (shouldPlay) {
+                if (!player.isPlaying) {
+                    player.start()
+                }
+            } else {
+                if (player.isPlaying) {
+                    player.pause()
+                }
+            }
+        } catch (_: Throwable) {
+            // Safe guard against transient MediaPlayer state errors
+        }
+    }
+
+    private fun releaseCustomPlayerLocked() {
+        val player = customPlayer
+        customPlayer = null
+        customPlayerPrepared = false
+        if (player != null) {
+            try {
+                if (player.isPlaying) player.stop()
+            } catch (_: Throwable) {
+                // Ignore
+            }
+            try {
+                player.release()
+            } catch (_: Throwable) {
+                // Ignore
+            }
+        }
     }
 
     fun updateGameState(level: Int, danger: Boolean) {
@@ -249,7 +359,7 @@ class DynamicAudioEngine {
         var prevSample = 0.0
 
         while (running) {
-            val musicActive = playingMusic && musicEnabled
+            val musicActive = playingMusic && musicEnabled && !useCustomMusic
             val level = currentLevel
             val tier = LevelCurve.musicTier(level)
             val bpm = LevelCurve.musicBpm(level, isDanger)

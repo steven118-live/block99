@@ -1,8 +1,10 @@
 package com.example.ui.game
 
+import android.net.Uri
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
 import com.example.audio.DynamicAudioEngine
+import com.example.data.CustomMusicStore
 import com.example.data.GamePreferences
 import com.example.data.GameSaveStore
 import com.example.data.LeaderboardEntry
@@ -19,8 +21,10 @@ import com.example.game.MIN_STAGE_TARGET_LINES
 import com.example.game.SavedGameState
 import com.example.game.TetrisEngine
 import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.delay
+import kotlinx.coroutines.withContext
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.SharingStarted
 import kotlinx.coroutines.flow.StateFlow
@@ -38,10 +42,16 @@ data class ScoreSaveStatus(
     val savedOk: Boolean = false,
 )
 
+data class CustomMusicNotice(
+    val message: String,
+    val isError: Boolean = false,
+)
+
 class GameViewModel(
     private val repository: LeaderboardRepository,
     private val preferences: GamePreferences,
     private val saveStore: GameSaveStore,
+    private val customMusicStore: CustomMusicStore,
 ) : ViewModel() {
 
     private val audioEngine = DynamicAudioEngine()
@@ -74,6 +84,9 @@ class GameViewModel(
     private val _saveStatus = MutableStateFlow(ScoreSaveStatus())
     val saveStatus: StateFlow<ScoreSaveStatus> = _saveStatus.asStateFlow()
 
+    private val _customMusicNotice = MutableStateFlow<CustomMusicNotice?>(null)
+    val customMusicNotice: StateFlow<CustomMusicNotice?> = _customMusicNotice.asStateFlow()
+
     val leaderboardState: StateFlow<UiState<List<LeaderboardEntry>>> =
         repository.observeTopScores()
             .map<List<LeaderboardEntry>, UiState<List<LeaderboardEntry>>> { UiState.Success(it) }
@@ -96,6 +109,17 @@ class GameViewModel(
 
         viewModelScope.launch {
             _savedGame.value = saveStore.load()
+        }
+
+        viewModelScope.launch {
+            val file = withContext(Dispatchers.IO) { customMusicStore.getFileIfExists() }
+            if (file != null) {
+                val ok = withContext(Dispatchers.IO) { audioEngine.setCustomMusicFile(file) }
+                if (!ok) {
+                    customMusicStore.clear()
+                    preferences.setCustomMusicName("")
+                }
+            }
         }
 
         viewModelScope.launch {
@@ -142,8 +166,7 @@ class GameViewModel(
     }
 
     fun selectStartLevel(level: Int) {
-        val maxAllowed = if (_selectedMode.value == GameMode.STAGE) highestUnlockedLevel() else MAX_LEVEL
-        _selectedStartLevel.value = level.coerceIn(1, maxAllowed)
+        _selectedStartLevel.value = level.coerceIn(1, MAX_LEVEL)
     }
 
     fun startNewGame() {
@@ -152,8 +175,7 @@ class GameViewModel(
         val mode = _selectedMode.value
         val target = _selectedStageTarget.value.coerceIn(MIN_STAGE_TARGET_LINES, MAX_STAGE_TARGET_LINES)
         val bonus = _bonusModeEnabled.value
-        val maxLv = if (mode == GameMode.STAGE) highestUnlockedLevel() else MAX_LEVEL
-        val level = _selectedStartLevel.value.coerceIn(1, maxLv)
+        val level = _selectedStartLevel.value.coerceIn(1, MAX_LEVEL)
 
         viewModelScope.launch {
             preferences.setGameModeConfig(mode, target, bonus)
@@ -165,8 +187,67 @@ class GameViewModel(
             targetLinesPerStage = target,
             bonusModeEnabled = bonus,
         )
+        audioEngine.restartMusicFromBeginning()
         _savedGame.value = engine.exportSaveState()
         pushSnapshotAndAudio()
+    }
+
+    /**
+     * Clears any interrupted saved game and resets all settings back to default values.
+     */
+    fun resetAllProgressAndSettings() {
+        lastSubmittedGame = false
+        _saveStatus.value = ScoreSaveStatus()
+        _savedGame.value = null
+        _selectedMode.value = GameMode.STAGE
+        _selectedStageTarget.value = 100
+        _bonusModeEnabled.value = false
+        _selectedStartLevel.value = 1
+        _customMusicNotice.value = null
+        audioEngine.setPreferences(musicOn = true, sfxOn = true)
+        viewModelScope.launch {
+            withContext(Dispatchers.IO) { audioEngine.setCustomMusicFile(null) }
+            customMusicStore.clear()
+            saveStore.clear()
+            preferences.resetToDefaults()
+        }
+    }
+
+    fun importCustomMusic(uri: Uri) {
+        viewModelScope.launch {
+            _customMusicNotice.value = CustomMusicNotice("正在載入 MP3…", isError = false)
+            val result = customMusicStore.importFromUri(uri)
+            result.fold(
+                onSuccess = { info ->
+                    val ok = withContext(Dispatchers.IO) {
+                        audioEngine.setCustomMusicFile(info.file)
+                    }
+                    if (ok) {
+                        preferences.setCustomMusicName(info.displayName)
+                        _customMusicNotice.value = CustomMusicNotice("已套用：${info.displayName}", isError = false)
+                    } else {
+                        customMusicStore.clear()
+                        preferences.setCustomMusicName("")
+                        _customMusicNotice.value = CustomMusicNotice("無法播放此檔案，已維持內建動態配樂", isError = true)
+                    }
+                },
+                onFailure = { err ->
+                    _customMusicNotice.value = CustomMusicNotice(
+                        err.message ?: "匯入 MP3 失敗",
+                        isError = true,
+                    )
+                },
+            )
+        }
+    }
+
+    fun clearCustomMusic() {
+        viewModelScope.launch {
+            withContext(Dispatchers.IO) { audioEngine.setCustomMusicFile(null) }
+            customMusicStore.clear()
+            preferences.setCustomMusicName("")
+            _customMusicNotice.value = CustomMusicNotice("已恢復內建動態配樂", isError = false)
+        }
     }
 
     fun resumeSavedGame() {

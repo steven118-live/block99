@@ -67,6 +67,7 @@ fun GameHud(
     snapshot: GameSnapshot,
     musicEnabled: Boolean,
     sfxEnabled: Boolean,
+    customMusicName: String = "",
     onTogglePause: () -> Unit,
     onOpenLeaderboard: () -> Unit,
     onToggleMusic: () -> Unit,
@@ -270,12 +271,20 @@ fun GameHud(
                 modifier = Modifier
                     .clip(RoundedCornerShape(6.dp))
                     .background(Color(0xFF193572))
-                    .border(1.dp, TextCyanLabel.copy(alpha = 0.5f), RoundedCornerShape(6.dp))
+                    .border(
+                        1.dp,
+                        if (customMusicName.isNotEmpty()) Color(0xFFFFD54F).copy(alpha = 0.7f) else TextCyanLabel.copy(alpha = 0.5f),
+                        RoundedCornerShape(6.dp),
+                    )
                     .padding(horizontal = 6.dp, vertical = 2.dp),
             ) {
                 Text(
-                    text = "${LevelCurve.tierLabel(snapshot.musicTier)} ${snapshot.musicBpm}",
-                    color = TextCyanLabel,
+                    text = if (customMusicName.isNotEmpty()) {
+                        "MP3"
+                    } else {
+                        "${LevelCurve.tierLabel(snapshot.musicTier)} ${snapshot.musicBpm}"
+                    },
+                    color = if (customMusicName.isNotEmpty()) Color(0xFFFFE066) else TextCyanLabel,
                     fontFamily = JetBrainsMonoFontFamily,
                     fontWeight = FontWeight.Bold,
                     fontSize = 10.sp,

@@ -8,6 +8,7 @@ import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
@@ -26,17 +27,17 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.filled.Add
 import androidx.compose.material.icons.filled.BookmarkAdded
 import androidx.compose.material.icons.filled.Close
 import androidx.compose.material.icons.filled.DeleteOutline
 import androidx.compose.material.icons.filled.EmojiEvents
+import androidx.compose.material.icons.filled.LibraryMusic
 import androidx.compose.material.icons.filled.MusicNote
 import androidx.compose.material.icons.filled.MusicOff
 import androidx.compose.material.icons.filled.Person
 import androidx.compose.material.icons.filled.PlayArrow
 import androidx.compose.material.icons.filled.Refresh
-import androidx.compose.material.icons.filled.Remove
+import androidx.compose.material.icons.filled.RestartAlt
 import androidx.compose.material.icons.filled.Restore
 import androidx.compose.material.icons.filled.Star
 import androidx.compose.material.icons.filled.VolumeOff
@@ -107,13 +108,18 @@ fun ReadyOverlay(
     highestUnlockedLevel: Int,
     bestScore: Long,
     savedGame: SavedGameState?,
+    customMusicName: String,
+    customMusicNotice: CustomMusicNotice?,
     onPlayerNameChange: (String) -> Unit,
     onSelectMode: (GameMode) -> Unit,
     onSelectStageTarget: (Int) -> Unit,
     onToggleBonusMode: (Boolean) -> Unit,
     onSelectLevel: (Int) -> Unit,
+    onPickCustomMusic: () -> Unit,
+    onClearCustomMusic: () -> Unit,
     onResumeSaved: () -> Unit,
     onStart: () -> Unit,
+    onResetAll: () -> Unit,
     onOpenLeaderboard: () -> Unit,
 ) {
     var nameDraft by remember(playerName) { mutableStateOf(playerName) }
@@ -122,7 +128,8 @@ fun ReadyOverlay(
             if (selectedStageTarget in STAGE_LINE_PRESETS) "" else selectedStageTarget.toString(),
         )
     }
-    val maxAllowedLevel = if (selectedMode == GameMode.STAGE) highestUnlockedLevel else MAX_LEVEL
+    var levelDraft by remember { mutableStateOf(selectedLevel.toString()) }
+    var resetNoticeVisible by remember { mutableStateOf(false) }
 
     OverlayBackdrop {
         NeonModalCard(
@@ -404,6 +411,16 @@ fun ReadyOverlay(
 
             Spacer(modifier = Modifier.height(10.dp))
 
+            // Custom MP3 Background Music Selector (SFX unchanged)
+            CustomMusicCard(
+                customMusicName = customMusicName,
+                notice = customMusicNotice,
+                onPickMusic = onPickCustomMusic,
+                onClearMusic = onClearCustomMusic,
+            )
+
+            Spacer(modifier = Modifier.height(10.dp))
+
             // Player Nickname
             OutlinedTextField(
                 value = nameDraft,
@@ -433,81 +450,138 @@ fun ReadyOverlay(
 
             Spacer(modifier = Modifier.height(10.dp))
 
-            // Starting Level Picker
+            // Starting / Challenge Level direct input (matching custom target lines style)
             Text(
                 text = if (selectedMode == GameMode.STAGE) {
-                    "起始關卡（已解鎖 LV $highestUnlockedLevel/$MAX_LEVEL）"
+                    "起始關卡（目前：LV $selectedLevel · 已解鎖 LV $highestUnlockedLevel/$MAX_LEVEL）"
                 } else {
-                    "挑戰關卡（自由選擇 LV 1~$MAX_LEVEL）"
+                    "挑戰關卡（目前：LV $selectedLevel · 可填 1~$MAX_LEVEL）"
                 },
-                color = TextMutedBlue,
+                color = TextCyanLabel,
                 fontSize = 11.sp,
+                modifier = Modifier.fillMaxWidth(),
             )
             Spacer(modifier = Modifier.height(4.dp))
-            Row(
-                verticalAlignment = Alignment.CenterVertically,
-                horizontalArrangement = Arrangement.spacedBy(10.dp),
-            ) {
-                IconButton(
-                    onClick = { onSelectLevel(selectedLevel - 1) },
-                    enabled = selectedLevel > 1,
-                ) {
-                    Icon(
-                        imageVector = Icons.Filled.Remove,
-                        contentDescription = "降低關卡",
-                        tint = if (selectedLevel > 1) HudBorderBright else TextMutedBlue.copy(alpha = 0.35f),
-                    )
-                }
-                Box(
-                    modifier = Modifier
-                        .clip(RoundedCornerShape(10.dp))
-                        .background(Color(0xFF14316B))
-                        .border(1.5.dp, HudBorderCyan, RoundedCornerShape(10.dp))
-                        .padding(horizontal = 20.dp, vertical = 6.dp),
-                ) {
+            OutlinedTextField(
+                value = levelDraft,
+                onValueChange = { raw ->
+                    val digitsOnly = raw.filter { it.isDigit() }.take(2)
+                    levelDraft = digitsOnly
+                    resetNoticeVisible = false
+                    digitsOnly.toIntOrNull()?.let { parsed ->
+                        if (parsed in 1..MAX_LEVEL) {
+                            onSelectLevel(parsed)
+                        }
+                    }
+                },
+                label = {
                     Text(
-                        text = "LV ${selectedLevel.toString().padStart(2, '0')}",
-                        color = TextWhiteDigit,
-                        fontFamily = OrbitronFontFamily,
-                        fontWeight = FontWeight.Bold,
-                        fontSize = 17.sp,
+                        text = if (selectedMode == GameMode.STAGE) {
+                            "直接輸入起始關卡 (1~$MAX_LEVEL)"
+                        } else {
+                            "直接輸入挑戰關卡 (1~$MAX_LEVEL)"
+                        },
+                        color = TextMutedBlue,
+                        fontSize = 11.sp,
                     )
-                }
-                IconButton(
-                    onClick = { onSelectLevel(selectedLevel + 1) },
-                    enabled = selectedLevel < maxAllowedLevel,
-                ) {
-                    Icon(
-                        imageVector = Icons.Filled.Add,
-                        contentDescription = "提高關卡",
-                        tint = if (selectedLevel < maxAllowedLevel) HudBorderBright else TextMutedBlue.copy(alpha = 0.35f),
-                    )
-                }
-            }
+                },
+                singleLine = true,
+                keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number),
+                colors = OutlinedTextFieldDefaults.colors(
+                    focusedBorderColor = HudBorderBright,
+                    unfocusedBorderColor = HudBorderCyan.copy(alpha = 0.55f),
+                    focusedTextColor = TextWhiteDigit,
+                    unfocusedTextColor = TextWhiteDigit,
+                    cursorColor = HudBorderBright,
+                ),
+                shape = RoundedCornerShape(10.dp),
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .testTag("start_level_input"),
+            )
+            Spacer(modifier = Modifier.height(4.dp))
             Text(
-                text = "配樂：${LevelCurve.tierLabel(LevelCurve.musicTier(selectedLevel))} · ${LevelCurve.musicBpm(selectedLevel, false)} BPM",
-                color = TextCyanLabel,
+                text = if (customMusicName.isNotEmpty()) {
+                    "配樂：自訂 MP3（音效維持內建）"
+                } else {
+                    "配樂：${LevelCurve.tierLabel(LevelCurve.musicTier(selectedLevel))} · ${LevelCurve.musicBpm(selectedLevel, false)} BPM"
+                },
+                color = if (customMusicName.isNotEmpty()) GoldRank else TextCyanLabel,
                 fontSize = 11.sp,
                 fontFamily = JetBrainsMonoFontFamily,
             )
 
             Spacer(modifier = Modifier.height(12.dp))
-            NeonPrimaryButton(
-                text = if (savedGame != null) "重新開始新遊戲" else "開始挑戰",
-                icon = if (savedGame != null) Icons.Filled.Refresh else Icons.Filled.PlayArrow,
-                onClick = {
-                    onPlayerNameChange(nameDraft)
-                    customTargetDraft.toIntOrNull()?.let { parsed ->
-                        if (parsed in MIN_STAGE_TARGET_LINES..MAX_STAGE_TARGET_LINES) {
-                            onSelectStageTarget(parsed)
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.spacedBy(8.dp),
+                verticalAlignment = Alignment.CenterVertically,
+            ) {
+                NeonPrimaryButton(
+                    text = if (savedGame != null) "重新開始新遊戲" else "開始挑戰",
+                    icon = if (savedGame != null) Icons.Filled.Refresh else Icons.Filled.PlayArrow,
+                    onClick = {
+                        resetNoticeVisible = false
+                        onPlayerNameChange(nameDraft)
+                        customTargetDraft.toIntOrNull()?.let { parsed ->
+                            if (parsed in MIN_STAGE_TARGET_LINES..MAX_STAGE_TARGET_LINES) {
+                                onSelectStageTarget(parsed)
+                            }
                         }
-                    }
-                    onStart()
-                },
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .testTag("start_game_button"),
-            )
+                        levelDraft.toIntOrNull()?.let { parsed ->
+                            if (parsed in 1..MAX_LEVEL) {
+                                onSelectLevel(parsed)
+                            }
+                        }
+                        onStart()
+                    },
+                    modifier = Modifier
+                        .weight(1f)
+                        .testTag("start_game_button"),
+                )
+                OutlinedButton(
+                    onClick = {
+                        nameDraft = "方塊玩家"
+                        customTargetDraft = ""
+                        levelDraft = "1"
+                        resetNoticeVisible = true
+                        onResetAll()
+                    },
+                    shape = RoundedCornerShape(12.dp),
+                    border = BorderStroke(1.5.dp, ErrorCoral.copy(alpha = 0.85f)),
+                    colors = ButtonDefaults.outlinedButtonColors(
+                        containerColor = Color(0xFF2B1020),
+                        contentColor = ErrorCoral,
+                    ),
+                    contentPadding = PaddingValues(horizontal = 12.dp),
+                    modifier = Modifier
+                        .height(50.dp)
+                        .testTag("reset_all_button"),
+                ) {
+                    Icon(
+                        imageVector = Icons.Filled.RestartAlt,
+                        contentDescription = "清除進度並還原預設設定",
+                        modifier = Modifier.size(18.dp),
+                    )
+                    Spacer(modifier = Modifier.width(4.dp))
+                    Text(
+                        text = "Reset",
+                        fontWeight = FontWeight.Bold,
+                        fontSize = 13.sp,
+                        maxLines = 1,
+                    )
+                }
+            }
+            if (resetNoticeVisible) {
+                Spacer(modifier = Modifier.height(6.dp))
+                Text(
+                    text = "已清除前次中斷進度，並將設定值還原為預設值",
+                    color = SuccessGreen,
+                    fontSize = 11.sp,
+                    textAlign = TextAlign.Center,
+                    modifier = Modifier.fillMaxWidth(),
+                )
+            }
             Spacer(modifier = Modifier.height(8.dp))
             OutlinedButton(
                 onClick = onOpenLeaderboard,
@@ -600,17 +674,25 @@ fun PauseOverlay(
     snapshot: GameSnapshot,
     musicEnabled: Boolean,
     sfxEnabled: Boolean,
+    customMusicName: String,
+    customMusicNotice: CustomMusicNotice?,
     onResume: () -> Unit,
     onRestart: () -> Unit,
     onToggleMusic: () -> Unit,
     onToggleSfx: () -> Unit,
+    onPickCustomMusic: () -> Unit,
+    onClearCustomMusic: () -> Unit,
     onOpenLeaderboard: () -> Unit,
     onReturnToTitle: () -> Unit,
 ) {
     BackHandler(onBack = onResume)
 
     OverlayBackdrop {
-        NeonModalCard(modifier = Modifier.testTag("pause_overlay")) {
+        NeonModalCard(
+            modifier = Modifier
+                .verticalScroll(rememberScrollState())
+                .testTag("pause_overlay"),
+        ) {
             Text(
                 text = "遊戲已暫停",
                 color = TextCyanLabel,
@@ -688,6 +770,13 @@ fun PauseOverlay(
                     modifier = Modifier.weight(1f),
                 )
             }
+            Spacer(modifier = Modifier.height(8.dp))
+            CustomMusicCard(
+                customMusicName = customMusicName,
+                notice = customMusicNotice,
+                onPickMusic = onPickCustomMusic,
+                onClearMusic = onClearCustomMusic,
+            )
             Spacer(modifier = Modifier.height(10.dp))
             Row(
                 modifier = Modifier.fillMaxWidth(),
@@ -1049,14 +1138,15 @@ private fun NeonPrimaryButton(
             containerColor = Color.Transparent,
             contentColor = Color(0xFF041736),
         ),
+        contentPadding = PaddingValues(horizontal = 12.dp),
         modifier = modifier
             .height(50.dp)
             .clip(RoundedCornerShape(12.dp))
             .background(Brush.horizontalGradient(listOf(PauseCyan, HudBorderBright, PauseBlue))),
     ) {
-        Icon(icon, contentDescription = null, modifier = Modifier.size(20.dp))
-        Spacer(modifier = Modifier.width(6.dp))
-        Text(text = text, fontWeight = FontWeight.Bold, fontSize = 15.sp)
+        Icon(icon, contentDescription = null, modifier = Modifier.size(19.dp))
+        Spacer(modifier = Modifier.width(5.dp))
+        Text(text = text, fontWeight = FontWeight.Bold, fontSize = 14.sp, maxLines = 1)
     }
 }
 
@@ -1098,5 +1188,111 @@ private fun StatChip(label: String, value: String, color: Color) {
     Column(horizontalAlignment = Alignment.CenterHorizontally) {
         Text(label, color = TextMutedBlue, fontSize = 11.sp, fontFamily = ChakraPetchFontFamily)
         Text(value, color = color, fontSize = 17.sp, fontFamily = JetBrainsMonoFontFamily, fontWeight = FontWeight.Bold)
+    }
+}
+
+@Composable
+private fun CustomMusicCard(
+    customMusicName: String,
+    notice: CustomMusicNotice?,
+    onPickMusic: () -> Unit,
+    onClearMusic: () -> Unit,
+) {
+    val hasCustom = customMusicName.isNotEmpty()
+    Column(
+        modifier = Modifier
+            .fillMaxWidth()
+            .clip(RoundedCornerShape(12.dp))
+            .background(Color(0xFF0A1D47))
+            .border(
+                width = if (hasCustom) 1.5.dp else 1.dp,
+                color = if (hasCustom) GoldRank.copy(alpha = 0.8f) else HudBorderCyan.copy(alpha = 0.45f),
+                shape = RoundedCornerShape(12.dp),
+            )
+            .padding(horizontal = 12.dp, vertical = 8.dp),
+        verticalArrangement = Arrangement.spacedBy(6.dp),
+    ) {
+        Row(
+            modifier = Modifier.fillMaxWidth(),
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.spacedBy(8.dp),
+        ) {
+            Icon(
+                imageVector = Icons.Filled.LibraryMusic,
+                contentDescription = null,
+                tint = if (hasCustom) GoldRank else TextCyanLabel,
+                modifier = Modifier.size(18.dp),
+            )
+            Column(modifier = Modifier.weight(1f)) {
+                Text(
+                    text = "背景音樂（音效維持內建）",
+                    color = TextMutedBlue,
+                    fontSize = 10.sp,
+                )
+                Text(
+                    text = if (hasCustom) customMusicName else "內建動態配樂",
+                    color = if (hasCustom) GoldRank else TextWhiteDigit,
+                    fontWeight = FontWeight.Bold,
+                    fontSize = 12.sp,
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis,
+                )
+            }
+        }
+        Row(
+            modifier = Modifier.fillMaxWidth(),
+            horizontalArrangement = Arrangement.spacedBy(6.dp),
+        ) {
+            OutlinedButton(
+                onClick = onPickMusic,
+                shape = RoundedCornerShape(10.dp),
+                border = BorderStroke(1.2.dp, HudBorderCyan.copy(alpha = 0.85f)),
+                contentPadding = PaddingValues(horizontal = 10.dp),
+                modifier = Modifier
+                    .weight(1f)
+                    .height(48.dp)
+                    .testTag("pick_mp3_button"),
+            ) {
+                Icon(Icons.Filled.MusicNote, contentDescription = null, tint = TextCyanLabel, modifier = Modifier.size(16.dp))
+                Spacer(modifier = Modifier.width(4.dp))
+                Text(
+                    text = if (hasCustom) "更換 MP3" else "選取手機 MP3",
+                    color = TextCyanLabel,
+                    fontWeight = FontWeight.Bold,
+                    fontSize = 12.sp,
+                    maxLines = 1,
+                )
+            }
+            if (hasCustom) {
+                OutlinedButton(
+                    onClick = onClearMusic,
+                    shape = RoundedCornerShape(10.dp),
+                    border = BorderStroke(1.2.dp, TextMutedBlue.copy(alpha = 0.55f)),
+                    contentPadding = PaddingValues(horizontal = 10.dp),
+                    modifier = Modifier
+                        .height(48.dp)
+                        .testTag("restore_music_button"),
+                ) {
+                    Icon(Icons.Filled.Restore, contentDescription = "恢復內建配樂", tint = TextMutedBlue, modifier = Modifier.size(16.dp))
+                    Spacer(modifier = Modifier.width(3.dp))
+                    Text(
+                        text = "恢復內建",
+                        color = TextMutedBlue,
+                        fontWeight = FontWeight.Bold,
+                        fontSize = 12.sp,
+                        maxLines = 1,
+                    )
+                }
+            }
+        }
+        if (notice != null) {
+            Text(
+                text = notice.message,
+                color = if (notice.isError) ErrorCoral else SuccessGreen,
+                fontSize = 10.sp,
+                maxLines = 2,
+                overflow = TextOverflow.Ellipsis,
+            )
+        }
     }
 }
