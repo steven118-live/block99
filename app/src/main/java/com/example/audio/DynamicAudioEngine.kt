@@ -51,11 +51,18 @@ class DynamicAudioEngine {
     private var isDanger = false
 
     @Volatile
-    private var useCustomMusic = false
+    private var useCustomPlaylist = false
+
+    @Volatile
+    private var customMusicActive = false
 
     private val mediaLock = Any()
     private var customPlayer: MediaPlayer? = null
     private var customPlayerPrepared = false
+    private var preparedFilePath: String? = null
+    private var playlistFiles: List<File> = emptyList()
+    private var currentTrackIndex = 0
+    private var onTrackChanged: ((Int) -> Unit)? = null
 
     private var audioThread: Thread? = null
     private val activeSfx = CopyOnWriteArrayList<ActiveSfxVoice>()
@@ -106,6 +113,10 @@ class DynamicAudioEngine {
         intArrayOf(57, 60, 64, 69), // Am
     )
 
+    fun setOnTrackChangedListener(listener: (Int) -> Unit) {
+        onTrackChanged = listener
+    }
+
     fun start() {
         if (running) return
         running = true
@@ -124,6 +135,7 @@ class DynamicAudioEngine {
         activeSfx.clear()
         synchronized(mediaLock) {
             releaseCustomPlayerLocked()
+            customMusicActive = false
         }
     }
 
@@ -143,64 +155,133 @@ class DynamicAudioEngine {
     }
 
     /**
-     * Loads a local MP3 file as looping background music while keeping all synth SFX unchanged.
-     * Call from a background thread (e.g., Dispatchers.IO). Pass null to restore built-in music.
-     * Returns true if applied successfully, false if the file could not be decoded.
+     * Updates the ordered MP3 playlist and whether custom playlist playback is enabled.
+     * Call from a background thread (e.g., Dispatchers.IO) because MediaPlayer.prepare() is synchronous.
+     * All synth SFX remain completely unchanged regardless of this setting.
      */
-    fun setCustomMusicFile(file: File?): Boolean = synchronized(mediaLock) {
-        releaseCustomPlayerLocked()
-        if (file == null || !file.exists() || file.length() <= 0L) {
-            useCustomMusic = false
+    fun configurePlaylist(
+        files: List<File>,
+        usePlaylist: Boolean,
+        resetToFirst: Boolean = false,
+    ): Boolean = synchronized(mediaLock) {
+        val validFiles = files.filter { it.exists() && it.length() > 0L }
+        playlistFiles = validFiles
+        useCustomPlaylist = usePlaylist
+
+        if (!usePlaylist || validFiles.isEmpty()) {
+            releaseCustomPlayerLocked()
+            customMusicActive = false
+            onTrackChanged?.invoke(-1)
             return@synchronized true
         }
-        return@synchronized try {
-            val player = MediaPlayer().apply {
-                setAudioAttributes(
-                    AudioAttributes.Builder()
-                        .setUsage(AudioAttributes.USAGE_GAME)
-                        .setContentType(AudioAttributes.CONTENT_TYPE_MUSIC)
-                        .build(),
-                )
-                setDataSource(file.absolutePath)
-                isLooping = true
-                setVolume(0.78f, 0.78f)
-                setOnErrorListener { _, _, _ ->
-                    synchronized(mediaLock) {
-                        releaseCustomPlayerLocked()
-                        useCustomMusic = false
-                    }
-                    true
-                }
-                prepare()
-            }
-            customPlayer = player
-            customPlayerPrepared = true
-            useCustomMusic = true
-            syncCustomPlayerStateLocked()
-            true
-        } catch (_: Throwable) {
-            releaseCustomPlayerLocked()
-            useCustomMusic = false
-            false
+
+        val targetIndex = if (resetToFirst || currentTrackIndex !in validFiles.indices) {
+            0
+        } else {
+            currentTrackIndex
         }
+        val targetPath = validFiles[targetIndex].absolutePath
+
+        if (!resetToFirst && customPlayerPrepared && preparedFilePath == targetPath) {
+            try {
+                customPlayer?.isLooping = validFiles.size == 1
+            } catch (_: Throwable) {
+                // Safe ignore
+            }
+            customMusicActive = true
+            syncCustomPlayerStateLocked()
+            onTrackChanged?.invoke(targetIndex)
+            return@synchronized true
+        }
+
+        prepareTrackLocked(startIndex = targetIndex, autoSkip = true)
     }
 
     fun restartMusicFromBeginning() {
         synchronized(mediaLock) {
-            val player = customPlayer ?: return
-            if (!customPlayerPrepared) return
-            try {
-                player.seekTo(0)
-            } catch (_: Throwable) {
-                // Safe ignore
+            if (!useCustomPlaylist || playlistFiles.isEmpty()) return
+            if (currentTrackIndex == 0 && customPlayerPrepared) {
+                try {
+                    customPlayer?.seekTo(0)
+                    syncCustomPlayerStateLocked()
+                } catch (_: Throwable) {
+                    prepareTrackLocked(startIndex = 0, autoSkip = true)
+                }
+            } else {
+                prepareTrackLocked(startIndex = 0, autoSkip = true)
             }
         }
+    }
+
+    private fun prepareTrackLocked(startIndex: Int, autoSkip: Boolean): Boolean {
+        val list = playlistFiles
+        if (list.isEmpty() || !useCustomPlaylist) {
+            releaseCustomPlayerLocked()
+            customMusicActive = false
+            onTrackChanged?.invoke(-1)
+            return false
+        }
+
+        val attempts = if (autoSkip) list.size else 1
+        for (offset in 0 until attempts) {
+            val idx = (startIndex + offset) % list.size
+            val file = list[idx]
+            releaseCustomPlayerLocked()
+            try {
+                val player = MediaPlayer().apply {
+                    setAudioAttributes(
+                        AudioAttributes.Builder()
+                            .setUsage(AudioAttributes.USAGE_GAME)
+                            .setContentType(AudioAttributes.CONTENT_TYPE_MUSIC)
+                            .build(),
+                    )
+                    setDataSource(file.absolutePath)
+                    isLooping = (list.size == 1)
+                    setVolume(0.78f, 0.78f)
+                    setOnCompletionListener {
+                        synchronized(mediaLock) {
+                            if (!useCustomPlaylist || playlistFiles.isEmpty()) return@synchronized
+                            val nextIdx = (currentTrackIndex + 1) % playlistFiles.size
+                            prepareTrackLocked(startIndex = nextIdx, autoSkip = true)
+                        }
+                    }
+                    setOnErrorListener { _, _, _ ->
+                        synchronized(mediaLock) {
+                            if (!useCustomPlaylist || playlistFiles.size <= 1) {
+                                releaseCustomPlayerLocked()
+                                customMusicActive = false
+                                onTrackChanged?.invoke(-1)
+                            } else {
+                                val nextIdx = (currentTrackIndex + 1) % playlistFiles.size
+                                prepareTrackLocked(startIndex = nextIdx, autoSkip = false)
+                            }
+                        }
+                        true
+                    }
+                    prepare()
+                }
+                customPlayer = player
+                customPlayerPrepared = true
+                preparedFilePath = file.absolutePath
+                currentTrackIndex = idx
+                customMusicActive = true
+                syncCustomPlayerStateLocked()
+                onTrackChanged?.invoke(idx)
+                return true
+            } catch (_: Throwable) {
+                releaseCustomPlayerLocked()
+            }
+        }
+
+        customMusicActive = false
+        onTrackChanged?.invoke(-1)
+        return false
     }
 
     private fun syncCustomPlayerStateLocked() {
         val player = customPlayer ?: return
         if (!customPlayerPrepared) return
-        val shouldPlay = playingMusic && musicEnabled && useCustomMusic
+        val shouldPlay = playingMusic && musicEnabled && useCustomPlaylist && customMusicActive
         try {
             if (shouldPlay) {
                 if (!player.isPlaying) {
@@ -220,6 +301,7 @@ class DynamicAudioEngine {
         val player = customPlayer
         customPlayer = null
         customPlayerPrepared = false
+        preparedFilePath = null
         if (player != null) {
             try {
                 if (player.isPlaying) player.stop()
@@ -359,7 +441,7 @@ class DynamicAudioEngine {
         var prevSample = 0.0
 
         while (running) {
-            val musicActive = playingMusic && musicEnabled && !useCustomMusic
+            val musicActive = playingMusic && musicEnabled && !customMusicActive
             val level = currentLevel
             val tier = LevelCurve.musicTier(level)
             val bpm = LevelCurve.musicBpm(level, isDanger)

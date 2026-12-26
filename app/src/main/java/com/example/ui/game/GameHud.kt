@@ -67,7 +67,9 @@ fun GameHud(
     snapshot: GameSnapshot,
     musicEnabled: Boolean,
     sfxEnabled: Boolean,
-    customMusicName: String = "",
+    useCustomPlaylist: Boolean = false,
+    playlistCount: Int = 0,
+    currentTrackIndex: Int = -1,
     onTogglePause: () -> Unit,
     onOpenLeaderboard: () -> Unit,
     onToggleMusic: () -> Unit,
@@ -267,24 +269,29 @@ fun GameHud(
                     maxLines = 1,
                 )
             }
+            val isPlayingCustom = useCustomPlaylist && playlistCount > 0
             Box(
                 modifier = Modifier
                     .clip(RoundedCornerShape(6.dp))
                     .background(Color(0xFF193572))
                     .border(
                         1.dp,
-                        if (customMusicName.isNotEmpty()) Color(0xFFFFD54F).copy(alpha = 0.7f) else TextCyanLabel.copy(alpha = 0.5f),
+                        if (isPlayingCustom) Color(0xFFFFD54F).copy(alpha = 0.7f) else TextCyanLabel.copy(alpha = 0.5f),
                         RoundedCornerShape(6.dp),
                     )
                     .padding(horizontal = 6.dp, vertical = 2.dp),
             ) {
                 Text(
-                    text = if (customMusicName.isNotEmpty()) {
-                        "MP3"
+                    text = if (isPlayingCustom) {
+                        if (currentTrackIndex in 0 until playlistCount) {
+                            "MP3 ${currentTrackIndex + 1}/$playlistCount"
+                        } else {
+                            "MP3 $playlistCount"
+                        }
                     } else {
                         "${LevelCurve.tierLabel(snapshot.musicTier)} ${snapshot.musicBpm}"
                     },
-                    color = if (customMusicName.isNotEmpty()) Color(0xFFFFE066) else TextCyanLabel,
+                    color = if (isPlayingCustom) Color(0xFFFFE066) else TextCyanLabel,
                     fontFamily = JetBrainsMonoFontFamily,
                     fontWeight = FontWeight.Bold,
                     fontSize = 10.sp,

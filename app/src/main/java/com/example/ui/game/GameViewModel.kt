@@ -10,6 +10,8 @@ import com.example.data.GameSaveStore
 import com.example.data.LeaderboardEntry
 import com.example.data.LeaderboardRepository
 import com.example.data.LocalGameSettings
+import com.example.data.MAX_PLAYLIST_SIZE
+import com.example.data.PlaylistTrack
 import com.example.data.UiState
 import com.example.game.GameEvent
 import com.example.game.GameMode
@@ -87,6 +89,15 @@ class GameViewModel(
     private val _customMusicNotice = MutableStateFlow<CustomMusicNotice?>(null)
     val customMusicNotice: StateFlow<CustomMusicNotice?> = _customMusicNotice.asStateFlow()
 
+    private val _playlist = MutableStateFlow<List<PlaylistTrack>>(emptyList())
+    val playlist: StateFlow<List<PlaylistTrack>> = _playlist.asStateFlow()
+
+    private val _currentTrackIndex = MutableStateFlow(-1)
+    val currentTrackIndex: StateFlow<Int> = _currentTrackIndex.asStateFlow()
+
+    private val _showPlaylistEditor = MutableStateFlow(false)
+    val showPlaylistEditor: StateFlow<Boolean> = _showPlaylistEditor.asStateFlow()
+
     val leaderboardState: StateFlow<UiState<List<LeaderboardEntry>>> =
         repository.observeTopScores()
             .map<List<LeaderboardEntry>, UiState<List<LeaderboardEntry>>> { UiState.Success(it) }
@@ -103,23 +114,16 @@ class GameViewModel(
     private var gameLoopJob: Job? = null
     private var lastSubmittedGame = false
     private var initializedModeFromPrefs = false
+    private var playlistLoaded = false
 
     init {
+        audioEngine.setOnTrackChangedListener { idx ->
+            _currentTrackIndex.value = idx
+        }
         audioEngine.start()
 
         viewModelScope.launch {
             _savedGame.value = saveStore.load()
-        }
-
-        viewModelScope.launch {
-            val file = withContext(Dispatchers.IO) { customMusicStore.getFileIfExists() }
-            if (file != null) {
-                val ok = withContext(Dispatchers.IO) { audioEngine.setCustomMusicFile(file) }
-                if (!ok) {
-                    customMusicStore.clear()
-                    preferences.setCustomMusicName("")
-                }
-            }
         }
 
         viewModelScope.launch {
@@ -132,6 +136,19 @@ class GameViewModel(
                     _selectedMode.value = local.lastGameMode
                     _selectedStageTarget.value = local.lastStageTargetLines
                     _bonusModeEnabled.value = local.bonusModeEnabled
+                }
+                if (!playlistLoaded) {
+                    playlistLoaded = true
+                    val loaded = customMusicStore.loadPlaylist(legacyDisplayName = local.customMusicName)
+                    _playlist.value = loaded
+                    val files = loaded.map { customMusicStore.fileForTrack(it) }
+                    withContext(Dispatchers.IO) {
+                        audioEngine.configurePlaylist(
+                            files = files,
+                            usePlaylist = local.useCustomPlaylist,
+                            resetToFirst = true,
+                        )
+                    }
                 }
                 _snapshot.value = engine.snapshot()
             }
@@ -187,13 +204,16 @@ class GameViewModel(
             targetLinesPerStage = target,
             bonusModeEnabled = bonus,
         )
-        audioEngine.restartMusicFromBeginning()
+        viewModelScope.launch(Dispatchers.IO) {
+            audioEngine.restartMusicFromBeginning()
+        }
         _savedGame.value = engine.exportSaveState()
         pushSnapshotAndAudio()
     }
 
     /**
      * Clears any interrupted saved game and resets all settings back to default values.
+     * The user's MP3 playlist entries are preserved; only the music source switch returns to default synth.
      */
     fun resetAllProgressAndSettings() {
         lastSubmittedGame = false
@@ -206,47 +226,114 @@ class GameViewModel(
         _customMusicNotice.value = null
         audioEngine.setPreferences(musicOn = true, sfxOn = true)
         viewModelScope.launch {
-            withContext(Dispatchers.IO) { audioEngine.setCustomMusicFile(null) }
-            customMusicStore.clear()
+            val files = _playlist.value.map { customMusicStore.fileForTrack(it) }
+            withContext(Dispatchers.IO) {
+                audioEngine.configurePlaylist(files = files, usePlaylist = false, resetToFirst = true)
+            }
             saveStore.clear()
             preferences.resetToDefaults()
         }
     }
 
-    fun importCustomMusic(uri: Uri) {
+    fun openPlaylistEditor() {
+        _customMusicNotice.value = null
+        _showPlaylistEditor.value = true
+    }
+
+    fun closePlaylistEditor() {
+        _showPlaylistEditor.value = false
+    }
+
+    fun setUseCustomPlaylist(enabled: Boolean) {
         viewModelScope.launch {
-            _customMusicNotice.value = CustomMusicNotice("正在載入 MP3…", isError = false)
-            val result = customMusicStore.importFromUri(uri)
-            result.fold(
-                onSuccess = { info ->
-                    val ok = withContext(Dispatchers.IO) {
-                        audioEngine.setCustomMusicFile(info.file)
-                    }
-                    if (ok) {
-                        preferences.setCustomMusicName(info.displayName)
-                        _customMusicNotice.value = CustomMusicNotice("已套用：${info.displayName}", isError = false)
-                    } else {
-                        customMusicStore.clear()
-                        preferences.setCustomMusicName("")
-                        _customMusicNotice.value = CustomMusicNotice("無法播放此檔案，已維持內建動態配樂", isError = true)
-                    }
-                },
-                onFailure = { err ->
-                    _customMusicNotice.value = CustomMusicNotice(
-                        err.message ?: "匯入 MP3 失敗",
-                        isError = true,
-                    )
-                },
-            )
+            preferences.setUseCustomPlaylist(enabled)
+            val files = _playlist.value.map { customMusicStore.fileForTrack(it) }
+            if (enabled && files.isEmpty()) {
+                _customMusicNotice.value = CustomMusicNotice(
+                    "播放清單目前為空，請先點「編修清單」新增 MP3",
+                    isError = true,
+                )
+            } else {
+                _customMusicNotice.value = null
+            }
+            withContext(Dispatchers.IO) {
+                audioEngine.configurePlaylist(
+                    files = files,
+                    usePlaylist = enabled,
+                    resetToFirst = false,
+                )
+            }
         }
     }
 
-    fun clearCustomMusic() {
+    fun addPlaylistTracks(uris: List<Uri>) {
+        if (uris.isEmpty()) return
         viewModelScope.launch {
-            withContext(Dispatchers.IO) { audioEngine.setCustomMusicFile(null) }
-            customMusicStore.clear()
-            preferences.setCustomMusicName("")
-            _customMusicNotice.value = CustomMusicNotice("已恢復內建動態配樂", isError = false)
+            _customMusicNotice.value = CustomMusicNotice("正在匯入 MP3…", isError = false)
+            val result = customMusicStore.addFromUris(uris)
+            _playlist.value = result.tracks
+            val files = result.tracks.map { customMusicStore.fileForTrack(it) }
+            withContext(Dispatchers.IO) {
+                audioEngine.configurePlaylist(
+                    files = files,
+                    usePlaylist = _settings.value.useCustomPlaylist,
+                    resetToFirst = false,
+                )
+            }
+            _customMusicNotice.value = when {
+                result.addedCount > 0 && result.reachedLimit && result.skippedCount > 0 ->
+                    CustomMusicNotice(
+                        "已加入 ${result.addedCount} 首，達上限 $MAX_PLAYLIST_SIZE 首（略過 ${result.skippedCount} 首）",
+                        isError = false,
+                    )
+                result.addedCount > 0 && result.firstError != null ->
+                    CustomMusicNotice(
+                        "已加入 ${result.addedCount} 首（${result.firstError}）",
+                        isError = false,
+                    )
+                result.addedCount > 0 ->
+                    CustomMusicNotice("已加入 ${result.addedCount} 首 MP3", isError = false)
+                result.reachedLimit ->
+                    CustomMusicNotice("播放清單已達上限（最多 $MAX_PLAYLIST_SIZE 首）", isError = true)
+                result.firstError != null ->
+                    CustomMusicNotice(result.firstError, isError = true)
+                else -> CustomMusicNotice("未新增任何檔案", isError = true)
+            }
+        }
+    }
+
+    fun removePlaylistTrack(trackId: String) {
+        viewModelScope.launch {
+            val removedName = _playlist.value.firstOrNull { it.id == trackId }?.displayName
+            val updated = customMusicStore.removeTrack(trackId)
+            _playlist.value = updated
+            val files = updated.map { customMusicStore.fileForTrack(it) }
+            withContext(Dispatchers.IO) {
+                audioEngine.configurePlaylist(
+                    files = files,
+                    usePlaylist = _settings.value.useCustomPlaylist,
+                    resetToFirst = false,
+                )
+            }
+            if (removedName != null) {
+                _customMusicNotice.value = CustomMusicNotice("已移除：$removedName", isError = false)
+            }
+        }
+    }
+
+    fun clearPlaylist() {
+        viewModelScope.launch {
+            val updated = customMusicStore.clearPlaylist()
+            _playlist.value = updated
+            withContext(Dispatchers.IO) {
+                audioEngine.configurePlaylist(
+                    files = emptyList(),
+                    usePlaylist = false,
+                    resetToFirst = true,
+                )
+            }
+            preferences.setUseCustomPlaylist(false)
+            _customMusicNotice.value = CustomMusicNotice("已清空 MP3 播放清單，切回預設音樂", isError = false)
         }
     }
 

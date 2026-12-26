@@ -5,50 +5,108 @@ import android.net.Uri
 import android.provider.OpenableColumns
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
+import org.json.JSONArray
+import org.json.JSONObject
 import java.io.File
+import java.util.UUID
 
-private const val MAX_CUSTOM_MP3_BYTES = 50L * 1024L * 1024L // 50 MB safety cap
+const val MAX_PLAYLIST_SIZE = 10
+private const val MAX_CUSTOM_MP3_BYTES = 50L * 1024L * 1024L // 50 MB per file safety cap
 
-data class CustomMusicInfo(
-    val file: File,
+data class PlaylistTrack(
+    val id: String,
     val displayName: String,
+    val fileName: String,
+)
+
+data class PlaylistImportResult(
+    val tracks: List<PlaylistTrack>,
+    val addedCount: Int,
+    val skippedCount: Int,
+    val reachedLimit: Boolean,
+    val firstError: String? = null,
 )
 
 /**
- * Copies a user-selected MP3 file (via Storage Access Framework, zero storage permissions required)
- * into app-private internal storage so playback works reliably offline across restarts.
+ * Manages a persistent ordered playlist of up to [MAX_PLAYLIST_SIZE] user-selected MP3 files
+ * copied via Storage Access Framework (zero storage permissions required) into app-private storage.
  */
 class CustomMusicStore(context: Context) {
     private val appContext = context.applicationContext
-    private val musicFile = File(appContext.filesDir, "custom_bgm.mp3")
-    private val tempFile = File(appContext.filesDir, "custom_bgm.mp3.tmp")
+    private val playlistDir = File(appContext.filesDir, "custom_music_playlist")
+    private val indexFile = File(playlistDir, "playlist.json")
+    private val indexTempFile = File(playlistDir, "playlist.json.tmp")
+    private val legacyMusicFile = File(appContext.filesDir, "custom_bgm.mp3")
     private val lock = Any()
 
-    fun getFileIfExists(): File? = synchronized(lock) {
-        musicFile.takeIf { it.exists() && it.length() > 0L }
+    init {
+        if (!playlistDir.exists()) {
+            playlistDir.mkdirs()
+        }
     }
 
-    suspend fun importFromUri(uri: Uri): Result<CustomMusicInfo> = withContext(Dispatchers.IO) {
-        runCatching {
-            val resolver = appContext.contentResolver
-            val displayName = resolveDisplayName(uri) ?: "自訂音樂.mp3"
-            val mimeType = resolver.getType(uri).orEmpty().lowercase()
-            val lowerName = displayName.lowercase()
+    fun fileForTrack(track: PlaylistTrack): File = File(playlistDir, track.fileName)
 
-            val looksLikeMp3 = lowerName.endsWith(".mp3") ||
-                mimeType == "audio/mpeg" ||
-                mimeType == "audio/mp3" ||
-                mimeType == "audio/x-mpeg" ||
-                mimeType == "audio/mpeg3"
-
-            if (!looksLikeMp3) {
-                throw IllegalArgumentException("請選擇 .mp3 格式的音樂檔案")
-            }
-
+    suspend fun loadPlaylist(legacyDisplayName: String = ""): List<PlaylistTrack> =
+        withContext(Dispatchers.IO) {
             synchronized(lock) {
+                migrateLegacyIfNeededLocked(legacyDisplayName)
+                readIndexLocked()
+            }
+        }
+
+    suspend fun addFromUris(uris: List<Uri>): PlaylistImportResult = withContext(Dispatchers.IO) {
+        if (uris.isEmpty()) {
+            val current = synchronized(lock) { readIndexLocked() }
+            return@withContext PlaylistImportResult(
+                tracks = current,
+                addedCount = 0,
+                skippedCount = 0,
+                reachedLimit = current.size >= MAX_PLAYLIST_SIZE,
+            )
+        }
+
+        val resolver = appContext.contentResolver
+        var added = 0
+        var skipped = 0
+        var reachedLimit = false
+        var firstError: String? = null
+
+        val updatedList = synchronized(lock) {
+            if (!playlistDir.exists()) playlistDir.mkdirs()
+            val list = readIndexLocked().toMutableList()
+
+            for (uri in uris) {
+                if (list.size >= MAX_PLAYLIST_SIZE) {
+                    reachedLimit = true
+                    skipped++
+                    continue
+                }
+
+                val displayName = resolveDisplayName(uri) ?: "自訂音樂_${list.size + 1}.mp3"
+                val mimeType = resolver.getType(uri).orEmpty().lowercase()
+                val lowerName = displayName.lowercase()
+
+                val looksLikeMp3 = lowerName.endsWith(".mp3") ||
+                    mimeType == "audio/mpeg" ||
+                    mimeType == "audio/mp3" ||
+                    mimeType == "audio/x-mpeg" ||
+                    mimeType == "audio/mpeg3"
+
+                if (!looksLikeMp3) {
+                    skipped++
+                    if (firstError == null) firstError = "已略過非 .mp3 檔案：$displayName"
+                    continue
+                }
+
+                val trackId = UUID.randomUUID().toString().replace("-", "").take(12)
+                val targetName = "track_$trackId.mp3"
+                val targetFile = File(playlistDir, targetName)
+                val tempFile = File(playlistDir, "$targetName.tmp")
+
                 try {
                     val input = resolver.openInputStream(uri)
-                        ?: throw IllegalStateException("無法讀取選取的檔案")
+                        ?: throw IllegalStateException("無法讀取檔案：$displayName")
                     var totalBytes = 0L
                     input.use { src ->
                         tempFile.outputStream().use { dst ->
@@ -58,37 +116,135 @@ class CustomMusicStore(context: Context) {
                                 if (read <= 0) break
                                 totalBytes += read
                                 if (totalBytes > MAX_CUSTOM_MP3_BYTES) {
-                                    throw IllegalArgumentException("檔案超過 50 MB 上限，請選擇較小的 MP3 檔案")
+                                    throw IllegalArgumentException("超過 50 MB 上限：$displayName")
                                 }
                                 dst.write(buf, 0, read)
                             }
                         }
                     }
                     if (totalBytes <= 0L) {
-                        throw IllegalArgumentException("選取的檔案是空的")
+                        throw IllegalArgumentException("檔案是空的：$displayName")
                     }
-                    if (musicFile.exists()) musicFile.delete()
-                    if (!tempFile.renameTo(musicFile)) {
-                        tempFile.copyTo(musicFile, overwrite = true)
+                    if (targetFile.exists()) targetFile.delete()
+                    if (!tempFile.renameTo(targetFile)) {
+                        tempFile.copyTo(targetFile, overwrite = true)
                         tempFile.delete()
                     }
+                    list.add(
+                        PlaylistTrack(
+                            id = trackId,
+                            displayName = displayName,
+                            fileName = targetName,
+                        ),
+                    )
+                    added++
                 } catch (t: Throwable) {
                     tempFile.delete()
-                    throw t
+                    targetFile.delete()
+                    skipped++
+                    if (firstError == null) firstError = t.message ?: "匯入失敗：$displayName"
                 }
             }
 
-            CustomMusicInfo(
-                file = musicFile,
-                displayName = displayName,
-            )
+            if (added > 0) {
+                writeIndexLocked(list)
+            }
+            list.toList()
+        }
+
+        PlaylistImportResult(
+            tracks = updatedList,
+            addedCount = added,
+            skippedCount = skipped,
+            reachedLimit = reachedLimit || updatedList.size >= MAX_PLAYLIST_SIZE,
+            firstError = firstError,
+        )
+    }
+
+    suspend fun removeTrack(trackId: String): List<PlaylistTrack> = withContext(Dispatchers.IO) {
+        synchronized(lock) {
+            val current = readIndexLocked()
+            val toRemove = current.firstOrNull { it.id == trackId }
+            if (toRemove != null) {
+                fileForTrack(toRemove).delete()
+            }
+            val updated = current.filterNot { it.id == trackId }
+            writeIndexLocked(updated)
+            updated
         }
     }
 
-    suspend fun clear() = withContext(Dispatchers.IO) {
+    suspend fun clearPlaylist(): List<PlaylistTrack> = withContext(Dispatchers.IO) {
         synchronized(lock) {
-            musicFile.delete()
-            tempFile.delete()
+            val current = readIndexLocked()
+            current.forEach { fileForTrack(it).delete() }
+            // Remove any stray .mp3/.tmp files in playlistDir
+            playlistDir.listFiles()?.forEach { f ->
+                if (f.name.endsWith(".mp3") || f.name.endsWith(".tmp")) {
+                    f.delete()
+                }
+            }
+            writeIndexLocked(emptyList())
+            emptyList()
+        }
+    }
+
+    private fun migrateLegacyIfNeededLocked(legacyDisplayName: String) {
+        if (indexFile.exists() || !legacyMusicFile.exists() || legacyMusicFile.length() <= 0L) return
+        if (!playlistDir.exists()) playlistDir.mkdirs()
+        val trackId = UUID.randomUUID().toString().replace("-", "").take(12)
+        val targetName = "track_$trackId.mp3"
+        val targetFile = File(playlistDir, targetName)
+        try {
+            legacyMusicFile.copyTo(targetFile, overwrite = true)
+            legacyMusicFile.delete()
+            val label = legacyDisplayName.takeIf { it.isNotBlank() } ?: "自訂音樂.mp3"
+            writeIndexLocked(listOf(PlaylistTrack(trackId, label, targetName)))
+        } catch (_: Throwable) {
+            targetFile.delete()
+        }
+    }
+
+    private fun readIndexLocked(): List<PlaylistTrack> {
+        if (!indexFile.exists()) return emptyList()
+        return try {
+            val arr = JSONArray(indexFile.readText(Charsets.UTF_8))
+            val result = mutableListOf<PlaylistTrack>()
+            for (i in 0 until arr.length()) {
+                val obj = arr.optJSONObject(i) ?: continue
+                val id = obj.optString("id").takeIf { it.isNotBlank() } ?: continue
+                val name = obj.optString("displayName").takeIf { it.isNotBlank() } ?: "自訂音樂.mp3"
+                val fileName = obj.optString("fileName").takeIf { it.isNotBlank() } ?: continue
+                val track = PlaylistTrack(id, name, fileName)
+                if (fileForTrack(track).exists() && fileForTrack(track).length() > 0L) {
+                    result.add(track)
+                }
+            }
+            result.take(MAX_PLAYLIST_SIZE)
+        } catch (_: Throwable) {
+            emptyList()
+        }
+    }
+
+    private fun writeIndexLocked(tracks: List<PlaylistTrack>) {
+        if (!playlistDir.exists()) playlistDir.mkdirs()
+        val arr = JSONArray()
+        tracks.take(MAX_PLAYLIST_SIZE).forEach { track ->
+            val obj = JSONObject()
+            obj.put("id", track.id)
+            obj.put("displayName", track.displayName)
+            obj.put("fileName", track.fileName)
+            arr.put(obj)
+        }
+        try {
+            indexTempFile.writeText(arr.toString(), Charsets.UTF_8)
+            if (indexFile.exists()) indexFile.delete()
+            if (!indexTempFile.renameTo(indexFile)) {
+                indexFile.writeText(arr.toString(), Charsets.UTF_8)
+                indexTempFile.delete()
+            }
+        } catch (_: Throwable) {
+            indexTempFile.delete()
         }
     }
 

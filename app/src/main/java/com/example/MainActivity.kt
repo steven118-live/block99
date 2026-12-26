@@ -51,6 +51,7 @@ import com.example.ui.game.HexTechBackground
 import com.example.ui.game.LeaderboardOverlay
 import com.example.ui.game.MiniPieceCard
 import com.example.ui.game.PauseOverlay
+import com.example.ui.game.PlaylistEditorOverlay
 import com.example.ui.game.ReadyOverlay
 import com.example.ui.game.StageClearOverlay
 import com.example.ui.game.TouchControls
@@ -101,13 +102,16 @@ private fun GameScreen() {
     val leaderboardState by vm.leaderboardState.collectAsStateWithLifecycle()
     val saveStatus by vm.saveStatus.collectAsStateWithLifecycle()
     val customMusicNotice by vm.customMusicNotice.collectAsStateWithLifecycle()
+    val playlist by vm.playlist.collectAsStateWithLifecycle()
+    val currentTrackIndex by vm.currentTrackIndex.collectAsStateWithLifecycle()
+    val showPlaylistEditor by vm.showPlaylistEditor.collectAsStateWithLifecycle()
 
-    // Zero-permission SAF document picker for user's local .mp3 music file
+    // Zero-permission SAF multi-document picker for adding local .mp3 files (max 10)
     val mp3PickerLauncher = rememberLauncherForActivityResult(
-        contract = ActivityResultContracts.OpenDocument(),
-    ) { uri ->
-        if (uri != null) {
-            vm.importCustomMusic(uri)
+        contract = ActivityResultContracts.OpenMultipleDocuments(),
+    ) { uris ->
+        if (uris.isNotEmpty()) {
+            vm.addPlaylistTracks(uris)
         }
     }
     val launchMp3Picker: () -> Unit = {
@@ -155,7 +159,9 @@ private fun GameScreen() {
                     snapshot = snapshot,
                     musicEnabled = settings.musicEnabled,
                     sfxEnabled = settings.sfxEnabled,
-                    customMusicName = settings.customMusicName,
+                    useCustomPlaylist = settings.useCustomPlaylist,
+                    playlistCount = playlist.size,
+                    currentTrackIndex = currentTrackIndex,
                     onTogglePause = vm::togglePause,
                     onOpenLeaderboard = vm::openLeaderboard,
                     onToggleMusic = vm::toggleMusic,
@@ -209,6 +215,16 @@ private fun GameScreen() {
             }
 
             when {
+                showPlaylistEditor -> PlaylistEditorOverlay(
+                    tracks = playlist,
+                    currentTrackIndex = currentTrackIndex,
+                    useCustomPlaylist = settings.useCustomPlaylist,
+                    notice = customMusicNotice,
+                    onAddMp3 = launchMp3Picker,
+                    onRemoveTrack = vm::removePlaylistTrack,
+                    onResetPlaylist = vm::clearPlaylist,
+                    onDismiss = vm::closePlaylistEditor,
+                )
                 showLeaderboard -> LeaderboardOverlay(
                     state = leaderboardState,
                     onClearAll = vm::clearLeaderboard,
@@ -223,15 +239,17 @@ private fun GameScreen() {
                     highestUnlockedLevel = vm.highestUnlockedLevel(),
                     bestScore = snapshot.bestScore,
                     savedGame = savedGame,
-                    customMusicName = settings.customMusicName,
+                    useCustomPlaylist = settings.useCustomPlaylist,
+                    playlistCount = playlist.size,
+                    currentTrackIndex = currentTrackIndex,
                     customMusicNotice = customMusicNotice,
                     onPlayerNameChange = vm::updatePlayerName,
                     onSelectMode = vm::selectGameMode,
                     onSelectStageTarget = vm::selectStageTargetLines,
                     onToggleBonusMode = vm::setBonusModeEnabled,
                     onSelectLevel = vm::selectStartLevel,
-                    onPickCustomMusic = launchMp3Picker,
-                    onClearCustomMusic = vm::clearCustomMusic,
+                    onToggleUseCustomPlaylist = vm::setUseCustomPlaylist,
+                    onEditPlaylist = vm::openPlaylistEditor,
                     onResumeSaved = vm::resumeSavedGame,
                     onStart = vm::startNewGame,
                     onResetAll = vm::resetAllProgressAndSettings,
@@ -246,14 +264,16 @@ private fun GameScreen() {
                     snapshot = snapshot,
                     musicEnabled = settings.musicEnabled,
                     sfxEnabled = settings.sfxEnabled,
-                    customMusicName = settings.customMusicName,
+                    useCustomPlaylist = settings.useCustomPlaylist,
+                    playlistCount = playlist.size,
+                    currentTrackIndex = currentTrackIndex,
                     customMusicNotice = customMusicNotice,
                     onResume = vm::resumeGame,
                     onRestart = vm::startNewGame,
                     onToggleMusic = vm::toggleMusic,
                     onToggleSfx = vm::toggleSfx,
-                    onPickCustomMusic = launchMp3Picker,
-                    onClearCustomMusic = vm::clearCustomMusic,
+                    onToggleUseCustomPlaylist = vm::setUseCustomPlaylist,
+                    onEditPlaylist = vm::openPlaylistEditor,
                     onOpenLeaderboard = vm::openLeaderboard,
                     onReturnToTitle = vm::returnToTitle,
                 )

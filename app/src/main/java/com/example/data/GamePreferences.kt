@@ -25,6 +25,7 @@ data class LocalGameSettings(
     val lastStageTargetLines: Int = 100,
     val bonusModeEnabled: Boolean = false,
     val customMusicName: String = "",
+    val useCustomPlaylist: Boolean = false,
 )
 
 class GamePreferences(private val context: Context) {
@@ -37,6 +38,7 @@ class GamePreferences(private val context: Context) {
     private val keyLastStageTargetLines = intPreferencesKey("last_stage_target_lines")
     private val keyBonusModeEnabled = booleanPreferencesKey("bonus_mode_enabled")
     private val keyCustomMusicName = stringPreferencesKey("custom_music_name")
+    private val keyUseCustomPlaylist = booleanPreferencesKey("use_custom_playlist")
 
     val settings: Flow<LocalGameSettings> = context.gamePrefsDataStore.data.map { prefs ->
         val rawMode = prefs[keyLastGameMode]
@@ -51,6 +53,7 @@ class GamePreferences(private val context: Context) {
                 .coerceIn(MIN_STAGE_TARGET_LINES, MAX_STAGE_TARGET_LINES),
             bonusModeEnabled = prefs[keyBonusModeEnabled] ?: false,
             customMusicName = prefs[keyCustomMusicName].orEmpty(),
+            useCustomPlaylist = prefs[keyUseCustomPlaylist] ?: false,
         )
     }
 
@@ -96,8 +99,15 @@ class GamePreferences(private val context: Context) {
         }
     }
 
+    suspend fun setUseCustomPlaylist(enabled: Boolean) {
+        context.gamePrefsDataStore.edit { prefs ->
+            prefs[keyUseCustomPlaylist] = enabled
+        }
+    }
+
     /**
-     * Resets all configurable settings back to defaults while preserving bestScore.
+     * Resets all configurable settings back to defaults while preserving bestScore
+     * and the user's MP3 playlist entries (only switches music mode back to default synth).
      */
     suspend fun resetToDefaults() {
         context.gamePrefsDataStore.edit { prefs ->
@@ -108,7 +118,7 @@ class GamePreferences(private val context: Context) {
             prefs[keyLastStageTargetLines] = 100
             prefs[keyBonusModeEnabled] = false
             prefs[keyHighestLevel] = 1
-            prefs[keyCustomMusicName] = ""
+            prefs[keyUseCustomPlaylist] = false
         }
     }
 }

@@ -27,6 +27,7 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.filled.Add
 import androidx.compose.material.icons.filled.BookmarkAdded
 import androidx.compose.material.icons.filled.Close
 import androidx.compose.material.icons.filled.DeleteOutline
@@ -36,7 +37,9 @@ import androidx.compose.material.icons.filled.MusicNote
 import androidx.compose.material.icons.filled.MusicOff
 import androidx.compose.material.icons.filled.Person
 import androidx.compose.material.icons.filled.PlayArrow
+import androidx.compose.material.icons.filled.QueueMusic
 import androidx.compose.material.icons.filled.Refresh
+import androidx.compose.material.icons.filled.Remove
 import androidx.compose.material.icons.filled.RestartAlt
 import androidx.compose.material.icons.filled.Restore
 import androidx.compose.material.icons.filled.Star
@@ -71,6 +74,8 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.example.data.LeaderboardEntry
+import com.example.data.MAX_PLAYLIST_SIZE
+import com.example.data.PlaylistTrack
 import com.example.data.UiState
 import com.example.game.GameMode
 import com.example.game.GamePhase
@@ -108,15 +113,17 @@ fun ReadyOverlay(
     highestUnlockedLevel: Int,
     bestScore: Long,
     savedGame: SavedGameState?,
-    customMusicName: String,
+    useCustomPlaylist: Boolean,
+    playlistCount: Int,
+    currentTrackIndex: Int,
     customMusicNotice: CustomMusicNotice?,
     onPlayerNameChange: (String) -> Unit,
     onSelectMode: (GameMode) -> Unit,
     onSelectStageTarget: (Int) -> Unit,
     onToggleBonusMode: (Boolean) -> Unit,
     onSelectLevel: (Int) -> Unit,
-    onPickCustomMusic: () -> Unit,
-    onClearCustomMusic: () -> Unit,
+    onToggleUseCustomPlaylist: (Boolean) -> Unit,
+    onEditPlaylist: () -> Unit,
     onResumeSaved: () -> Unit,
     onStart: () -> Unit,
     onResetAll: () -> Unit,
@@ -411,12 +418,14 @@ fun ReadyOverlay(
 
             Spacer(modifier = Modifier.height(10.dp))
 
-            // Custom MP3 Background Music Selector (SFX unchanged)
+            // Background Music source switch (Default vs MP3 Playlist) + Edit Playlist button
             CustomMusicCard(
-                customMusicName = customMusicName,
+                useCustomPlaylist = useCustomPlaylist,
+                playlistCount = playlistCount,
+                currentTrackIndex = currentTrackIndex,
                 notice = customMusicNotice,
-                onPickMusic = onPickCustomMusic,
-                onClearMusic = onClearCustomMusic,
+                onToggleUsePlaylist = onToggleUseCustomPlaylist,
+                onEditPlaylist = onEditPlaylist,
             )
 
             Spacer(modifier = Modifier.height(10.dp))
@@ -500,13 +509,14 @@ fun ReadyOverlay(
                     .testTag("start_level_input"),
             )
             Spacer(modifier = Modifier.height(4.dp))
+            val usingPlaylistReady = useCustomPlaylist && playlistCount > 0
             Text(
-                text = if (customMusicName.isNotEmpty()) {
-                    "配樂：自訂 MP3（音效維持內建）"
+                text = if (usingPlaylistReady) {
+                    "配樂：MP3 播放清單（依序播放 $playlistCount 首 · 音效維持內建）"
                 } else {
                     "配樂：${LevelCurve.tierLabel(LevelCurve.musicTier(selectedLevel))} · ${LevelCurve.musicBpm(selectedLevel, false)} BPM"
                 },
-                color = if (customMusicName.isNotEmpty()) GoldRank else TextCyanLabel,
+                color = if (usingPlaylistReady) GoldRank else TextCyanLabel,
                 fontSize = 11.sp,
                 fontFamily = JetBrainsMonoFontFamily,
             )
@@ -674,14 +684,16 @@ fun PauseOverlay(
     snapshot: GameSnapshot,
     musicEnabled: Boolean,
     sfxEnabled: Boolean,
-    customMusicName: String,
+    useCustomPlaylist: Boolean,
+    playlistCount: Int,
+    currentTrackIndex: Int,
     customMusicNotice: CustomMusicNotice?,
     onResume: () -> Unit,
     onRestart: () -> Unit,
     onToggleMusic: () -> Unit,
     onToggleSfx: () -> Unit,
-    onPickCustomMusic: () -> Unit,
-    onClearCustomMusic: () -> Unit,
+    onToggleUseCustomPlaylist: (Boolean) -> Unit,
+    onEditPlaylist: () -> Unit,
     onOpenLeaderboard: () -> Unit,
     onReturnToTitle: () -> Unit,
 ) {
@@ -772,10 +784,12 @@ fun PauseOverlay(
             }
             Spacer(modifier = Modifier.height(8.dp))
             CustomMusicCard(
-                customMusicName = customMusicName,
+                useCustomPlaylist = useCustomPlaylist,
+                playlistCount = playlistCount,
+                currentTrackIndex = currentTrackIndex,
                 notice = customMusicNotice,
-                onPickMusic = onPickCustomMusic,
-                onClearMusic = onClearCustomMusic,
+                onToggleUsePlaylist = onToggleUseCustomPlaylist,
+                onEditPlaylist = onEditPlaylist,
             )
             Spacer(modifier = Modifier.height(10.dp))
             Row(
@@ -1193,105 +1207,356 @@ private fun StatChip(label: String, value: String, color: Color) {
 
 @Composable
 private fun CustomMusicCard(
-    customMusicName: String,
+    useCustomPlaylist: Boolean,
+    playlistCount: Int,
+    currentTrackIndex: Int,
     notice: CustomMusicNotice?,
-    onPickMusic: () -> Unit,
-    onClearMusic: () -> Unit,
+    onToggleUsePlaylist: (Boolean) -> Unit,
+    onEditPlaylist: () -> Unit,
 ) {
-    val hasCustom = customMusicName.isNotEmpty()
+    val activePlaylist = useCustomPlaylist && playlistCount > 0
     Column(
         modifier = Modifier
             .fillMaxWidth()
             .clip(RoundedCornerShape(12.dp))
-            .background(Color(0xFF0A1D47))
+            .background(if (useCustomPlaylist) Color(0xFF132859) else Color(0xFF0A1D47))
             .border(
-                width = if (hasCustom) 1.5.dp else 1.dp,
-                color = if (hasCustom) GoldRank.copy(alpha = 0.8f) else HudBorderCyan.copy(alpha = 0.45f),
+                width = if (activePlaylist) 1.5.dp else 1.dp,
+                color = if (activePlaylist) GoldRank.copy(alpha = 0.85f) else HudBorderCyan.copy(alpha = 0.45f),
                 shape = RoundedCornerShape(12.dp),
             )
             .padding(horizontal = 12.dp, vertical = 8.dp),
         verticalArrangement = Arrangement.spacedBy(6.dp),
     ) {
         Row(
-            modifier = Modifier.fillMaxWidth(),
+            modifier = Modifier
+                .fillMaxWidth()
+                .clickable { onToggleUsePlaylist(!useCustomPlaylist) }
+                .testTag("music_source_switch_row"),
             verticalAlignment = Alignment.CenterVertically,
-            horizontalArrangement = Arrangement.spacedBy(8.dp),
+            horizontalArrangement = Arrangement.SpaceBetween,
         ) {
-            Icon(
-                imageVector = Icons.Filled.LibraryMusic,
-                contentDescription = null,
-                tint = if (hasCustom) GoldRank else TextCyanLabel,
-                modifier = Modifier.size(18.dp),
-            )
-            Column(modifier = Modifier.weight(1f)) {
-                Text(
-                    text = "背景音樂（音效維持內建）",
-                    color = TextMutedBlue,
-                    fontSize = 10.sp,
-                )
-                Text(
-                    text = if (hasCustom) customMusicName else "內建動態配樂",
-                    color = if (hasCustom) GoldRank else TextWhiteDigit,
-                    fontWeight = FontWeight.Bold,
-                    fontSize = 12.sp,
-                    maxLines = 1,
-                    overflow = TextOverflow.Ellipsis,
-                )
-            }
-        }
-        Row(
-            modifier = Modifier.fillMaxWidth(),
-            horizontalArrangement = Arrangement.spacedBy(6.dp),
-        ) {
-            OutlinedButton(
-                onClick = onPickMusic,
-                shape = RoundedCornerShape(10.dp),
-                border = BorderStroke(1.2.dp, HudBorderCyan.copy(alpha = 0.85f)),
-                contentPadding = PaddingValues(horizontal = 10.dp),
-                modifier = Modifier
-                    .weight(1f)
-                    .height(48.dp)
-                    .testTag("pick_mp3_button"),
+            Row(
+                modifier = Modifier.weight(1f),
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.spacedBy(8.dp),
             ) {
-                Icon(Icons.Filled.MusicNote, contentDescription = null, tint = TextCyanLabel, modifier = Modifier.size(16.dp))
-                Spacer(modifier = Modifier.width(4.dp))
-                Text(
-                    text = if (hasCustom) "更換 MP3" else "選取手機 MP3",
-                    color = TextCyanLabel,
-                    fontWeight = FontWeight.Bold,
-                    fontSize = 12.sp,
-                    maxLines = 1,
+                Icon(
+                    imageVector = Icons.Filled.LibraryMusic,
+                    contentDescription = null,
+                    tint = if (activePlaylist) GoldRank else TextCyanLabel,
+                    modifier = Modifier.size(18.dp),
                 )
-            }
-            if (hasCustom) {
-                OutlinedButton(
-                    onClick = onClearMusic,
-                    shape = RoundedCornerShape(10.dp),
-                    border = BorderStroke(1.2.dp, TextMutedBlue.copy(alpha = 0.55f)),
-                    contentPadding = PaddingValues(horizontal = 10.dp),
-                    modifier = Modifier
-                        .height(48.dp)
-                        .testTag("restore_music_button"),
-                ) {
-                    Icon(Icons.Filled.Restore, contentDescription = "恢復內建配樂", tint = TextMutedBlue, modifier = Modifier.size(16.dp))
-                    Spacer(modifier = Modifier.width(3.dp))
+                Column(modifier = Modifier.weight(1f)) {
                     Text(
-                        text = "恢復內建",
-                        color = TextMutedBlue,
+                        text = if (useCustomPlaylist) "背景音樂：MP3 播放清單" else "背景音樂：預設動態配樂",
+                        color = if (activePlaylist) GoldRank else TextWhiteDigit,
                         fontWeight = FontWeight.Bold,
                         fontSize = 12.sp,
                         maxLines = 1,
+                        overflow = TextOverflow.Ellipsis,
+                    )
+                    val statusSub = when {
+                        useCustomPlaylist && playlistCount > 0 -> {
+                            val idxLabel = if (currentTrackIndex in 0 until playlistCount) {
+                                "（目前第 ${currentTrackIndex + 1}/$playlistCount 首）"
+                            } else {
+                                "（共 $playlistCount/$MAX_PLAYLIST_SIZE 首）"
+                            }
+                            "依序循環播放 $idxLabel · 音效維持內建"
+                        }
+                        useCustomPlaylist -> "清單尚無曲目，暫播預設音樂"
+                        playlistCount > 0 -> "已存清單 $playlistCount 首 · 音效維持內建"
+                        else -> "隨關卡加速變化 · 音效維持內建"
+                    }
+                    Text(
+                        text = statusSub,
+                        color = TextMutedBlue,
+                        fontSize = 10.sp,
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis,
                     )
                 }
             }
+            Spacer(modifier = Modifier.width(6.dp))
+            Switch(
+                checked = useCustomPlaylist,
+                onCheckedChange = onToggleUsePlaylist,
+                colors = SwitchDefaults.colors(
+                    checkedThumbColor = Color(0xFF1F1600),
+                    checkedTrackColor = GoldRank,
+                    uncheckedThumbColor = TextCyanLabel,
+                    uncheckedTrackColor = Color(0xFF132A5C),
+                    uncheckedBorderColor = HudBorderCyan.copy(alpha = 0.55f),
+                ),
+                modifier = Modifier.testTag("music_source_switch"),
+            )
         }
-        if (notice != null) {
+        OutlinedButton(
+            onClick = onEditPlaylist,
+            shape = RoundedCornerShape(10.dp),
+            border = BorderStroke(1.2.dp, HudBorderCyan.copy(alpha = 0.85f)),
+            contentPadding = PaddingValues(horizontal = 12.dp),
+            modifier = Modifier
+                .fillMaxWidth()
+                .height(48.dp)
+                .testTag("edit_playlist_button"),
+        ) {
+            Icon(Icons.Filled.QueueMusic, contentDescription = null, tint = TextCyanLabel, modifier = Modifier.size(18.dp))
+            Spacer(modifier = Modifier.width(6.dp))
+            Text(
+                text = "編修播放清單（$playlistCount/$MAX_PLAYLIST_SIZE）",
+                color = TextCyanLabel,
+                fontWeight = FontWeight.Bold,
+                fontSize = 12.sp,
+                maxLines = 1,
+            )
+        }
+        if (notice != null && useCustomPlaylist && playlistCount == 0) {
             Text(
                 text = notice.message,
                 color = if (notice.isError) ErrorCoral else SuccessGreen,
                 fontSize = 10.sp,
                 maxLines = 2,
                 overflow = TextOverflow.Ellipsis,
+            )
+        }
+    }
+}
+
+/**
+ * Dedicated MP3 Playlist Editor modal.
+ * All playlist editing actions (+ *.mp3, - remove track, Reset clear playlist) appear ONLY here.
+ */
+@Composable
+fun PlaylistEditorOverlay(
+    tracks: List<PlaylistTrack>,
+    currentTrackIndex: Int,
+    useCustomPlaylist: Boolean,
+    notice: CustomMusicNotice?,
+    onAddMp3: () -> Unit,
+    onRemoveTrack: (String) -> Unit,
+    onResetPlaylist: () -> Unit,
+    onDismiss: () -> Unit,
+) {
+    BackHandler(onBack = onDismiss)
+    val isFull = tracks.size >= MAX_PLAYLIST_SIZE
+
+    OverlayBackdrop {
+        NeonModalCard(modifier = Modifier.testTag("playlist_editor_overlay")) {
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.SpaceBetween,
+                verticalAlignment = Alignment.CenterVertically,
+            ) {
+                Row(
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(8.dp),
+                ) {
+                    Icon(Icons.Filled.QueueMusic, contentDescription = null, tint = GoldRank, modifier = Modifier.size(22.dp))
+                    Text(
+                        text = "編修播放清單 (${tracks.size}/$MAX_PLAYLIST_SIZE)",
+                        color = TextWhiteDigit,
+                        fontFamily = ChakraPetchFontFamily,
+                        fontWeight = FontWeight.Bold,
+                        fontSize = 18.sp,
+                    )
+                }
+                IconButton(
+                    onClick = onDismiss,
+                    modifier = Modifier.testTag("close_playlist_editor_button"),
+                ) {
+                    Icon(Icons.Filled.Close, contentDescription = "關閉播放清單", tint = TextCyanLabel)
+                }
+            }
+            Text(
+                text = "切換開關開啟時會依序循環播放（最多 $MAX_PLAYLIST_SIZE 首）；主畫面 Reset 不會清除清單。",
+                color = TextMutedBlue,
+                fontSize = 11.sp,
+                modifier = Modifier.fillMaxWidth(),
+            )
+
+            Spacer(modifier = Modifier.height(10.dp))
+
+            // Playlist editing action controls (+ *.mp3 and Reset) — shown ONLY inside this editor
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.spacedBy(8.dp),
+            ) {
+                OutlinedButton(
+                    onClick = onAddMp3,
+                    enabled = !isFull,
+                    shape = RoundedCornerShape(10.dp),
+                    border = BorderStroke(
+                        1.4.dp,
+                        if (!isFull) HudBorderCyan else TextMutedBlue.copy(alpha = 0.35f),
+                    ),
+                    contentPadding = PaddingValues(horizontal = 10.dp),
+                    modifier = Modifier
+                        .weight(1f)
+                        .height(48.dp)
+                        .testTag("playlist_add_mp3_button"),
+                ) {
+                    Icon(
+                        imageVector = Icons.Filled.Add,
+                        contentDescription = "新增 MP3",
+                        tint = if (!isFull) TextCyanLabel else TextMutedBlue.copy(alpha = 0.4f),
+                        modifier = Modifier.size(18.dp),
+                    )
+                    Spacer(modifier = Modifier.width(4.dp))
+                    Text(
+                        text = if (isFull) "已滿 10 首" else "+ 新增 *.mp3",
+                        color = if (!isFull) TextCyanLabel else TextMutedBlue.copy(alpha = 0.4f),
+                        fontWeight = FontWeight.Bold,
+                        fontSize = 12.sp,
+                        maxLines = 1,
+                    )
+                }
+                OutlinedButton(
+                    onClick = onResetPlaylist,
+                    enabled = tracks.isNotEmpty(),
+                    shape = RoundedCornerShape(10.dp),
+                    border = BorderStroke(
+                        1.4.dp,
+                        if (tracks.isNotEmpty()) ErrorCoral.copy(alpha = 0.85f) else TextMutedBlue.copy(alpha = 0.3f),
+                    ),
+                    colors = ButtonDefaults.outlinedButtonColors(
+                        containerColor = if (tracks.isNotEmpty()) Color(0xFF2B1020) else Color.Transparent,
+                        contentColor = ErrorCoral,
+                    ),
+                    contentPadding = PaddingValues(horizontal = 12.dp),
+                    modifier = Modifier
+                        .height(48.dp)
+                        .testTag("playlist_reset_button"),
+                ) {
+                    Icon(
+                        imageVector = Icons.Filled.RestartAlt,
+                        contentDescription = "清空播放清單",
+                        tint = if (tracks.isNotEmpty()) ErrorCoral else TextMutedBlue.copy(alpha = 0.4f),
+                        modifier = Modifier.size(17.dp),
+                    )
+                    Spacer(modifier = Modifier.width(3.dp))
+                    Text(
+                        text = "Reset",
+                        color = if (tracks.isNotEmpty()) ErrorCoral else TextMutedBlue.copy(alpha = 0.4f),
+                        fontWeight = FontWeight.Bold,
+                        fontSize = 12.sp,
+                        maxLines = 1,
+                    )
+                }
+            }
+
+            if (notice != null) {
+                Spacer(modifier = Modifier.height(6.dp))
+                Text(
+                    text = notice.message,
+                    color = if (notice.isError) ErrorCoral else SuccessGreen,
+                    fontSize = 11.sp,
+                    modifier = Modifier.fillMaxWidth(),
+                    maxLines = 2,
+                    overflow = TextOverflow.Ellipsis,
+                )
+            }
+
+            Spacer(modifier = Modifier.height(10.dp))
+
+            if (tracks.isEmpty()) {
+                Box(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .height(150.dp)
+                        .clip(RoundedCornerShape(12.dp))
+                        .background(Color(0xFF0A1D47))
+                        .border(1.dp, HudBorderCyan.copy(alpha = 0.3f), RoundedCornerShape(12.dp)),
+                    contentAlignment = Alignment.Center,
+                ) {
+                    Text(
+                        text = "目前尚無任何 MP3 檔案\n請點選上方「+ 新增 *.mp3」加入（最多 10 首）",
+                        color = TextMutedBlue,
+                        textAlign = TextAlign.Center,
+                        fontSize = 12.sp,
+                    )
+                }
+            } else {
+                LazyColumn(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .heightIn(max = 280.dp),
+                    verticalArrangement = Arrangement.spacedBy(6.dp),
+                ) {
+                    itemsIndexed(tracks, key = { _, item -> item.id }) { idx, track ->
+                        val isPlayingThis = useCustomPlaylist && idx == currentTrackIndex
+                        Row(
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .clip(RoundedCornerShape(10.dp))
+                                .background(if (isPlayingThis) Color(0xFF1E3E82) else Color(0xFF0A1D47))
+                                .border(
+                                    width = if (isPlayingThis) 1.5.dp else 1.dp,
+                                    color = if (isPlayingThis) GoldRank else HudBorderCyan.copy(alpha = 0.35f),
+                                    shape = RoundedCornerShape(10.dp),
+                                )
+                                .padding(start = 10.dp, end = 2.dp, top = 4.dp, bottom = 4.dp),
+                            verticalAlignment = Alignment.CenterVertically,
+                            horizontalArrangement = Arrangement.spacedBy(8.dp),
+                        ) {
+                            Box(
+                                modifier = Modifier
+                                    .size(26.dp)
+                                    .clip(CircleShape)
+                                    .background(if (isPlayingThis) GoldRank.copy(alpha = 0.25f) else Color(0xFF16336B))
+                                    .border(1.dp, if (isPlayingThis) GoldRank else HudBorderCyan.copy(alpha = 0.55f), CircleShape),
+                                contentAlignment = Alignment.Center,
+                            ) {
+                                Text(
+                                    text = "${idx + 1}",
+                                    color = if (isPlayingThis) GoldRank else TextCyanLabel,
+                                    fontFamily = OrbitronFontFamily,
+                                    fontWeight = FontWeight.Bold,
+                                    fontSize = 11.sp,
+                                )
+                            }
+                            Column(modifier = Modifier.weight(1f)) {
+                                Text(
+                                    text = track.displayName,
+                                    color = if (isPlayingThis) GoldRank else TextWhiteDigit,
+                                    fontWeight = FontWeight.Bold,
+                                    fontSize = 12.sp,
+                                    maxLines = 1,
+                                    overflow = TextOverflow.Ellipsis,
+                                )
+                                if (isPlayingThis) {
+                                    Text(
+                                        text = "目前曲目",
+                                        color = GoldRank.copy(alpha = 0.9f),
+                                        fontSize = 9.sp,
+                                    )
+                                }
+                            }
+                            IconButton(
+                                onClick = { onRemoveTrack(track.id) },
+                                modifier = Modifier.testTag("playlist_remove_$idx"),
+                            ) {
+                                Icon(
+                                    imageVector = Icons.Filled.Remove,
+                                    contentDescription = "移除 ${track.displayName}",
+                                    tint = ErrorCoral,
+                                    modifier = Modifier.size(20.dp),
+                                )
+                            }
+                        }
+                    }
+                }
+            }
+
+            Spacer(modifier = Modifier.height(12.dp))
+            NeonPrimaryButton(
+                text = "完成",
+                icon = Icons.Filled.PlayArrow,
+                onClick = onDismiss,
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .testTag("done_playlist_editor_button"),
             )
         }
     }
