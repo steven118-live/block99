@@ -32,9 +32,11 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.platform.testTag
+import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import com.example.R
 import com.example.ui.theme.HudBorderBright
 import com.example.ui.theme.HudBorderCyan
 import com.example.ui.theme.HudNavyFill
@@ -75,8 +77,8 @@ fun TouchControls(
         ) {
             LabeledRepeatButton(
                 icon = Icons.AutoMirrored.Filled.KeyboardArrowLeft,
-                label = "左移",
-                contentDescription = "向左移動",
+                label = stringResource(R.string.ctrl_left),
+                contentDescription = stringResource(R.string.ctrl_left_cd),
                 enabled = enabled,
                 repeatDelayMs = 140L,
                 repeatIntervalMs = 50L,
@@ -87,8 +89,8 @@ fun TouchControls(
             )
             LabeledRepeatButton(
                 icon = Icons.AutoMirrored.Filled.KeyboardArrowRight,
-                label = "右移",
-                contentDescription = "向右移動",
+                label = stringResource(R.string.ctrl_right),
+                contentDescription = stringResource(R.string.ctrl_right_cd),
                 enabled = enabled,
                 repeatDelayMs = 140L,
                 repeatIntervalMs = 50L,
@@ -99,8 +101,8 @@ fun TouchControls(
             )
             LabeledActionButton(
                 icon = Icons.Filled.RotateRight,
-                label = "旋轉",
-                contentDescription = "旋轉方塊",
+                label = stringResource(R.string.ctrl_rotate),
+                contentDescription = stringResource(R.string.ctrl_rotate_cd),
                 enabled = enabled,
                 style = ButtonStyle.ROTATE,
                 onClick = onRotate,
@@ -110,8 +112,8 @@ fun TouchControls(
             )
             LabeledActionButton(
                 icon = Icons.Filled.KeyboardDoubleArrowDown,
-                label = "直落",
-                contentDescription = "直接下降到底",
+                label = stringResource(R.string.ctrl_hard_drop),
+                contentDescription = stringResource(R.string.ctrl_hard_drop_cd),
                 enabled = enabled,
                 style = ButtonStyle.HARD_DROP,
                 onClick = onHardDrop,
@@ -128,8 +130,8 @@ fun TouchControls(
         ) {
             CompactSecondaryRepeatButton(
                 icon = Icons.Filled.KeyboardArrowDown,
-                label = "加速下降",
-                contentDescription = "按住加速下降",
+                label = stringResource(R.string.ctrl_soft_drop),
+                contentDescription = stringResource(R.string.ctrl_soft_drop_cd),
                 enabled = enabled,
                 onAction = onSoftDrop,
                 modifier = Modifier
@@ -138,8 +140,8 @@ fun TouchControls(
             )
             CompactSecondaryButton(
                 icon = Icons.Filled.SwapHoriz,
-                label = "暫存方塊 (HOLD)",
-                contentDescription = "暫存或交換方塊",
+                label = stringResource(R.string.ctrl_hold),
+                contentDescription = stringResource(R.string.ctrl_hold_cd),
                 enabled = enabled,
                 onClick = onHold,
                 modifier = Modifier

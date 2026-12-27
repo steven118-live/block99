@@ -1,3 +1,150 @@
 <resources>
     <string name="app_name">方塊極速99</string>
+    <string name="game_title_display">Block Rush 99</string>
+
+    <!-- Modes -->
+    <string name="mode_stage">Stage Mode</string>
+    <string name="mode_single_stage">Single Stage</string>
+    <string name="mode_stage_short">Stage</string>
+    <string name="mode_stage_short_lines">Stage %1$dL</string>
+    <string name="mode_single_short">Single</string>
+    <string name="bonus_short_tag">Bonus</string>
+    <string name="bonus_combo_badge">×2</string>
+
+    <!-- HUD -->
+    <string name="hud_pause">Pause</string>
+    <string name="hud_resume">Play</string>
+    <string name="hud_cd_pause">Pause game</string>
+    <string name="hud_cd_resume">Resume game</string>
+    <string name="hud_cd_leaderboard">Leaderboard</string>
+    <string name="hud_cd_music_on">Turn music on</string>
+    <string name="hud_cd_music_off">Turn music off</string>
+    <string name="hud_cd_sfx_on">Turn SFX on</string>
+    <string name="hud_cd_sfx_off">Turn SFX off</string>
+    <string name="hud_single_level">LV %1$02d</string>
+    <string name="hud_lines_progress">%1$d/%2$dL</string>
+    <string name="hud_lines_count">%1$d L</string>
+
+    <!-- Touch Controls -->
+    <string name="ctrl_left">Left</string>
+    <string name="ctrl_left_cd">Move left</string>
+    <string name="ctrl_right">Right</string>
+    <string name="ctrl_right_cd">Move right</string>
+    <string name="ctrl_rotate">Rotate</string>
+    <string name="ctrl_rotate_cd">Rotate piece</string>
+    <string name="ctrl_hard_drop">Drop</string>
+    <string name="ctrl_hard_drop_cd">Hard drop</string>
+    <string name="ctrl_soft_drop">Soft Drop</string>
+    <string name="ctrl_soft_drop_cd">Hold to drop faster</string>
+    <string name="ctrl_hold">Hold Piece</string>
+    <string name="ctrl_hold_cd">Hold or swap piece</string>
+
+    <!-- Ready Overlay -->
+    <string name="best_record">Best: %1$d</string>
+    <string name="saved_detected_title">Saved progress found</string>
+    <string name="saved_progress_stage">%1$s%2$s · LV %3$d · %4$d/%5$dL · Score %6$d</string>
+    <string name="saved_progress_single">%1$s%2$s · LV %3$d · %4$dL · Score %5$d</string>
+    <string name="resume_saved_btn">Resume Saved Game</string>
+    <string name="select_mode_label">Game Mode</string>
+    <string name="stage_target_header">Lines per Stage (Current: %1$dL)</string>
+    <string name="preset_lines">%1$dL</string>
+    <string name="custom_target_label">Custom lines (1~99999)</string>
+    <string name="bonus_mode_title">Bonus Mode</string>
+    <string name="bonus_mode_on">ON</string>
+    <string name="bonus_mode_desc">Combo total ×2 · 4-line ×5 · All Clear +30L</string>
+    <string name="player_name_label">Nickname</string>
+    <string name="level_header_stage">Start Stage (LV %1$d · Unlocked %2$d/%3$d)</string>
+    <string name="level_header_single">Challenge Stage (LV %1$d · 1~%2$d)</string>
+    <string name="level_input_stage">Enter start stage (1~%1$d)</string>
+    <string name="level_input_single">Enter challenge stage (1~%1$d)</string>
+    <string name="bgm_status_playlist">BGM: MP3 Playlist (%1$d tracks · built-in SFX)</string>
+    <string name="bgm_status_default">BGM: %1$s · %2$d BPM</string>
+    <string name="btn_restart_new">New Game</string>
+    <string name="btn_start_game">Start</string>
+    <string name="btn_reset">Reset</string>
+    <string name="cd_reset_all">Clear progress and restore defaults</string>
+    <string name="reset_done_notice">Saved progress cleared and settings restored to default.</string>
+    <string name="btn_view_leaderboard">Leaderboard</string>
+
+    <!-- Stage Clear Overlay -->
+    <string name="stage_clear_title">Stage %1$d Clear!</string>
+    <string name="stage_clear_subtitle">Cleared %1$dL%2$s · Progress auto-saved</string>
+    <string name="bonus_parens"> (Bonus)</string>
+    <string name="bonus_dot_tag"> · Bonus</string>
+    <string name="btn_next_stage">Next Stage (LV %1$d)</string>
+    <string name="btn_save_and_home">Save &amp; Home</string>
+    <string name="stat_clear_lines">%1$dL</string>
+
+    <!-- Pause Overlay -->
+    <string name="pause_title">Paused</string>
+    <string name="pause_subtitle">%1$s%2$s · Progress auto-saved</string>
+    <string name="btn_resume_game">Resume</string>
+    <string name="btn_restart">Restart</string>
+    <string name="toggle_music_on">Music ON</string>
+    <string name="toggle_music_off">Music OFF</string>
+    <string name="toggle_sfx_on">SFX ON</string>
+    <string name="toggle_sfx_off">SFX OFF</string>
+    <string name="btn_leaderboard">Ranking</string>
+    <string name="btn_save_home_short">Home</string>
+
+    <!-- Game Over / Victory -->
+    <string name="victory_title">LV 99 Complete!</string>
+    <string name="gameover_title">Game Over</string>
+    <string name="gameover_mode_stage">Stage Mode (%1$dL/stage)%2$s</string>
+    <string name="gameover_mode_single">Single Stage Mode%1$s</string>
+    <string name="new_record_badge">New Best Score!</string>
+    <string name="max_combo_label">Max Combo: %1$dx</string>
+    <string name="saving_score">Saving score…</string>
+    <string name="score_saved_local">Saved to local leaderboard</string>
+    <string name="btn_play_again">Play Again</string>
+    <string name="btn_home">Home</string>
+
+    <!-- Leaderboard -->
+    <string name="leaderboard_title">Local Leaderboard</string>
+    <string name="cd_clear_leaderboard">Clear records</string>
+    <string name="cd_close_leaderboard">Close leaderboard</string>
+    <string name="leaderboard_empty">No records yet.\nFinish a game to claim #1!</string>
+    <string name="leaderboard_error">Unable to read local leaderboard.</string>
+    <string name="leaderboard_row_meta">%1$s · LV %2$d · %3$dL · %4$dx</string>
+
+    <!-- Music Card & Playlist Editor -->
+    <string name="music_card_playlist">BGM: MP3 Playlist</string>
+    <string name="music_card_default">BGM: Built-in Dynamic</string>
+    <string name="music_sub_playing">Looping in order (Track %1$d/%2$d) · Built-in SFX</string>
+    <string name="music_sub_ready">Looping in order (%1$d/%2$d) · Built-in SFX</string>
+    <string name="music_sub_empty">Playlist empty, playing built-in music</string>
+    <string name="music_sub_saved">%1$d saved in playlist · Built-in SFX</string>
+    <string name="music_sub_default">Scales with stage speed · Built-in SFX</string>
+    <string name="btn_edit_playlist">Edit Playlist (%1$d/%2$d)</string>
+    <string name="playlist_editor_title">Edit Playlist (%1$d/%2$d)</string>
+    <string name="cd_close_playlist">Close playlist</string>
+    <string name="playlist_editor_hint">Loops in order when switch is ON (max %1$d). Main Reset keeps this list.</string>
+    <string name="btn_add_mp3">+ Add *.mp3</string>
+    <string name="btn_playlist_full">Full (10)</string>
+    <string name="cd_add_mp3">Add MP3</string>
+    <string name="cd_reset_playlist">Clear playlist</string>
+    <string name="playlist_empty">No MP3 tracks yet.\nTap \"+ Add *.mp3\" above (max 10).</string>
+    <string name="playlist_current_track">Current track</string>
+    <string name="cd_move_up">Move %1$s up</string>
+    <string name="cd_move_down">Move %1$s down</string>
+    <string name="cd_remove_track">Remove %1$s</string>
+    <string name="btn_done">Done</string>
+
+    <!-- Notices -->
+    <string name="notice_playlist_empty_hint">Playlist is empty. Tap Edit Playlist to add MP3s.</string>
+    <string name="notice_importing">Importing MP3…</string>
+    <string name="notice_added_count">Added %1$d MP3(s).</string>
+    <string name="notice_added_limit">Added %1$d, reached limit of %2$d (skipped %3$d).</string>
+    <string name="notice_added_with_error">Added %1$d (%2$s)</string>
+    <string name="notice_limit_reached">Playlist limit reached (max %1$d).</string>
+    <string name="notice_none_added">No files added.</string>
+    <string name="notice_removed_track">Removed: %1$s</string>
+    <string name="notice_playlist_cleared">Playlist cleared. Switched to built-in music.</string>
+    <string name="notice_skipped_non_mp3">Skipped non-MP3: %1$s</string>
+    <string name="notice_import_failed">Import failed: %1$s</string>
+    <string name="default_player_name">Player</string>
+
+    <!-- Language Selector -->
+    <string name="language_label">Language</string>
+    <string name="language_follow_system">System</string>
 </resources>

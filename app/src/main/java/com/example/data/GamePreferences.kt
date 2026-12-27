@@ -26,6 +26,7 @@ data class LocalGameSettings(
     val bonusModeEnabled: Boolean = false,
     val customMusicName: String = "",
     val useCustomPlaylist: Boolean = false,
+    val appLanguageTag: String = "",
 )
 
 class GamePreferences(private val context: Context) {
@@ -39,6 +40,7 @@ class GamePreferences(private val context: Context) {
     private val keyBonusModeEnabled = booleanPreferencesKey("bonus_mode_enabled")
     private val keyCustomMusicName = stringPreferencesKey("custom_music_name")
     private val keyUseCustomPlaylist = booleanPreferencesKey("use_custom_playlist")
+    private val keyAppLanguageTag = stringPreferencesKey("app_language_tag")
 
     val settings: Flow<LocalGameSettings> = context.gamePrefsDataStore.data.map { prefs ->
         val rawMode = prefs[keyLastGameMode]
@@ -54,6 +56,7 @@ class GamePreferences(private val context: Context) {
             bonusModeEnabled = prefs[keyBonusModeEnabled] ?: false,
             customMusicName = prefs[keyCustomMusicName].orEmpty(),
             useCustomPlaylist = prefs[keyUseCustomPlaylist] ?: false,
+            appLanguageTag = prefs[keyAppLanguageTag].orEmpty(),
         )
     }
 
@@ -105,6 +108,12 @@ class GamePreferences(private val context: Context) {
         }
     }
 
+    suspend fun setAppLanguageTag(tag: String) {
+        context.gamePrefsDataStore.edit { prefs ->
+            prefs[keyAppLanguageTag] = tag.trim()
+        }
+    }
+
     /**
      * Resets all configurable settings back to defaults while preserving bestScore
      * and the user's MP3 playlist entries (only switches music mode back to default synth).
@@ -119,6 +128,7 @@ class GamePreferences(private val context: Context) {
             prefs[keyBonusModeEnabled] = false
             prefs[keyHighestLevel] = 1
             prefs[keyUseCustomPlaylist] = false
+            prefs[keyAppLanguageTag] = ""
         }
     }
 }

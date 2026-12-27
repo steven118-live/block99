@@ -175,14 +175,15 @@ class DynamicAudioEngine {
             return@synchronized true
         }
 
-        val targetIndex = if (resetToFirst || currentTrackIndex !in validFiles.indices) {
-            0
+        // If the currently prepared track is still in the reordered list and resetToFirst is false,
+        // update currentTrackIndex smoothly without interrupting playback.
+        val existingPreparedIndex = if (!resetToFirst && customPlayerPrepared && preparedFilePath != null) {
+            validFiles.indexOfFirst { it.absolutePath == preparedFilePath }
         } else {
-            currentTrackIndex
+            -1
         }
-        val targetPath = validFiles[targetIndex].absolutePath
-
-        if (!resetToFirst && customPlayerPrepared && preparedFilePath == targetPath) {
+        if (existingPreparedIndex >= 0) {
+            currentTrackIndex = existingPreparedIndex
             try {
                 customPlayer?.isLooping = validFiles.size == 1
             } catch (_: Throwable) {
@@ -190,10 +191,15 @@ class DynamicAudioEngine {
             }
             customMusicActive = true
             syncCustomPlayerStateLocked()
-            onTrackChanged?.invoke(targetIndex)
+            onTrackChanged?.invoke(existingPreparedIndex)
             return@synchronized true
         }
 
+        val targetIndex = if (resetToFirst || currentTrackIndex !in validFiles.indices) {
+            0
+        } else {
+            currentTrackIndex
+        }
         prepareTrackLocked(startIndex = targetIndex, autoSkip = true)
     }
 

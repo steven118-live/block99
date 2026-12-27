@@ -3,6 +3,8 @@ package com.example.ui.game
 import android.net.Uri
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
+import androidx.annotation.StringRes
+import com.example.R
 import com.example.audio.DynamicAudioEngine
 import com.example.data.CustomMusicStore
 import com.example.data.GamePreferences
@@ -11,6 +13,7 @@ import com.example.data.LeaderboardEntry
 import com.example.data.LeaderboardRepository
 import com.example.data.LocalGameSettings
 import com.example.data.MAX_PLAYLIST_SIZE
+import com.example.data.PlaylistImportError
 import com.example.data.PlaylistTrack
 import com.example.data.UiState
 import com.example.game.GameEvent
@@ -45,7 +48,10 @@ data class ScoreSaveStatus(
 )
 
 data class CustomMusicNotice(
-    val message: String,
+    @StringRes val resId: Int,
+    val args: List<Any> = emptyList(),
+    val nestedErrorResId: Int? = null,
+    val nestedErrorArg: String? = null,
     val isError: Boolean = false,
 )
 
@@ -103,7 +109,7 @@ class GameViewModel(
             .map<List<LeaderboardEntry>, UiState<List<LeaderboardEntry>>> { UiState.Success(it) }
             .catch { error ->
                 if (error is CancellationException) throw error
-                emit(UiState.Error("無法讀取本機排行榜。"))
+                emit(UiState.Error("leaderboard_error"))
             }
             .stateIn(
                 scope = viewModelScope,
@@ -250,7 +256,7 @@ class GameViewModel(
             val files = _playlist.value.map { customMusicStore.fileForTrack(it) }
             if (enabled && files.isEmpty()) {
                 _customMusicNotice.value = CustomMusicNotice(
-                    "播放清單目前為空，請先點「編修清單」新增 MP3",
+                    resId = R.string.notice_playlist_empty_hint,
                     isError = true,
                 )
             } else {
@@ -269,7 +275,10 @@ class GameViewModel(
     fun addPlaylistTracks(uris: List<Uri>) {
         if (uris.isEmpty()) return
         viewModelScope.launch {
-            _customMusicNotice.value = CustomMusicNotice("正在匯入 MP3…", isError = false)
+            _customMusicNotice.value = CustomMusicNotice(
+                resId = R.string.notice_importing,
+                isError = false,
+            )
             val result = customMusicStore.addFromUris(uris)
             _playlist.value = result.tracks
             val files = result.tracks.map { customMusicStore.fileForTrack(it) }
@@ -280,24 +289,55 @@ class GameViewModel(
                     resetToFirst = false,
                 )
             }
+            val firstError = result.firstError
             _customMusicNotice.value = when {
                 result.addedCount > 0 && result.reachedLimit && result.skippedCount > 0 ->
                     CustomMusicNotice(
-                        "已加入 ${result.addedCount} 首，達上限 $MAX_PLAYLIST_SIZE 首（略過 ${result.skippedCount} 首）",
+                        resId = R.string.notice_added_limit,
+                        args = listOf(result.addedCount, MAX_PLAYLIST_SIZE, result.skippedCount),
                         isError = false,
                     )
-                result.addedCount > 0 && result.firstError != null ->
+                result.addedCount > 0 && firstError != null -> {
+                    val (errRes, errArg) = when (firstError) {
+                        is PlaylistImportError.NonMp3 -> R.string.notice_skipped_non_mp3 to firstError.fileName
+                        is PlaylistImportError.Failed -> R.string.notice_import_failed to firstError.detail
+                    }
                     CustomMusicNotice(
-                        "已加入 ${result.addedCount} 首（${result.firstError}）",
+                        resId = R.string.notice_added_with_error,
+                        args = listOf(result.addedCount),
+                        nestedErrorResId = errRes,
+                        nestedErrorArg = errArg,
                         isError = false,
                     )
+                }
                 result.addedCount > 0 ->
-                    CustomMusicNotice("已加入 ${result.addedCount} 首 MP3", isError = false)
+                    CustomMusicNotice(
+                        resId = R.string.notice_added_count,
+                        args = listOf(result.addedCount),
+                        isError = false,
+                    )
                 result.reachedLimit ->
-                    CustomMusicNotice("播放清單已達上限（最多 $MAX_PLAYLIST_SIZE 首）", isError = true)
-                result.firstError != null ->
-                    CustomMusicNotice(result.firstError, isError = true)
-                else -> CustomMusicNotice("未新增任何檔案", isError = true)
+                    CustomMusicNotice(
+                        resId = R.string.notice_limit_reached,
+                        args = listOf(MAX_PLAYLIST_SIZE),
+                        isError = true,
+                    )
+                firstError is PlaylistImportError.NonMp3 ->
+                    CustomMusicNotice(
+                        resId = R.string.notice_skipped_non_mp3,
+                        args = listOf(firstError.fileName),
+                        isError = true,
+                    )
+                firstError is PlaylistImportError.Failed ->
+                    CustomMusicNotice(
+                        resId = R.string.notice_import_failed,
+                        args = listOf(firstError.detail),
+                        isError = true,
+                    )
+                else -> CustomMusicNotice(
+                    resId = R.string.notice_none_added,
+                    isError = true,
+                )
             }
         }
     }
@@ -316,7 +356,34 @@ class GameViewModel(
                 )
             }
             if (removedName != null) {
-                _customMusicNotice.value = CustomMusicNotice("已移除：$removedName", isError = false)
+                _customMusicNotice.value = CustomMusicNotice(
+                    resId = R.string.notice_removed_track,
+                    args = listOf(removedName),
+                    isError = false,
+                )
+            }
+        }
+    }
+
+    fun movePlaylistTrackUp(trackId: String) {
+        movePlaylistTrack(trackId, -1)
+    }
+
+    fun movePlaylistTrackDown(trackId: String) {
+        movePlaylistTrack(trackId, 1)
+    }
+
+    private fun movePlaylistTrack(trackId: String, offset: Int) {
+        viewModelScope.launch {
+            val updated = customMusicStore.moveTrack(trackId, offset)
+            _playlist.value = updated
+            val files = updated.map { customMusicStore.fileForTrack(it) }
+            withContext(Dispatchers.IO) {
+                audioEngine.configurePlaylist(
+                    files = files,
+                    usePlaylist = _settings.value.useCustomPlaylist,
+                    resetToFirst = false,
+                )
             }
         }
     }
@@ -333,7 +400,10 @@ class GameViewModel(
                 )
             }
             preferences.setUseCustomPlaylist(false)
-            _customMusicNotice.value = CustomMusicNotice("已清空 MP3 播放清單，切回預設音樂", isError = false)
+            _customMusicNotice.value = CustomMusicNotice(
+                resId = R.string.notice_playlist_cleared,
+                isError = false,
+            )
         }
     }
 
@@ -434,6 +504,13 @@ class GameViewModel(
         audioEngine.setPreferences(_settings.value.musicEnabled, next)
         viewModelScope.launch {
             preferences.setSfxEnabled(next)
+        }
+    }
+
+    fun setAppLanguageTag(tag: String) {
+        _settings.update { it.copy(appLanguageTag = tag) }
+        viewModelScope.launch {
+            preferences.setAppLanguageTag(tag)
         }
     }
 

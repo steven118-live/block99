@@ -37,10 +37,12 @@ import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.testTag
+import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import com.example.R
 import com.example.game.GamePhase
 import com.example.game.GameSnapshot
 import com.example.game.LevelCurve
@@ -128,12 +130,12 @@ fun GameHud(
                 ) {
                     Icon(
                         imageVector = if (isPaused) Icons.Filled.PlayArrow else Icons.Filled.Pause,
-                        contentDescription = if (isPaused) "繼續遊戲" else "暫停遊戲",
+                        contentDescription = stringResource(if (isPaused) R.string.hud_cd_resume else R.string.hud_cd_pause),
                         tint = if (canPause) Color(0xFF041838) else TextMutedBlue.copy(alpha = 0.55f),
                         modifier = Modifier.size(22.dp),
                     )
                     Text(
-                        text = if (isPaused) "繼續" else "暫停",
+                        text = stringResource(if (isPaused) R.string.hud_resume else R.string.hud_pause),
                         color = if (canPause) Color(0xFF041838) else TextMutedBlue.copy(alpha = 0.55f),
                         fontSize = 12.sp,
                         fontWeight = FontWeight.Bold,
@@ -160,7 +162,7 @@ fun GameHud(
             ) {
                 Icon(
                     imageVector = Icons.Filled.EmojiEvents,
-                    contentDescription = "排行榜",
+                    contentDescription = stringResource(R.string.hud_cd_leaderboard),
                     tint = Color(0xFFFFD54F),
                     modifier = Modifier.size(24.dp),
                 )
@@ -171,7 +173,7 @@ fun GameHud(
             ) {
                 Icon(
                     imageVector = if (musicEnabled) Icons.Filled.MusicNote else Icons.Filled.MusicOff,
-                    contentDescription = if (musicEnabled) "關閉配樂" else "開啟配樂",
+                    contentDescription = stringResource(if (musicEnabled) R.string.hud_cd_music_off else R.string.hud_cd_music_on),
                     tint = if (musicEnabled) TextCyanLabel else TextMutedBlue.copy(alpha = 0.55f),
                     modifier = Modifier.size(22.dp),
                 )
@@ -182,7 +184,7 @@ fun GameHud(
             ) {
                 Icon(
                     imageVector = if (sfxEnabled) Icons.Filled.VolumeUp else Icons.Filled.VolumeOff,
-                    contentDescription = if (sfxEnabled) "關閉音效" else "開啟音效",
+                    contentDescription = stringResource(if (sfxEnabled) R.string.hud_cd_sfx_off else R.string.hud_cd_sfx_on),
                     tint = if (sfxEnabled) TextCyanLabel else TextMutedBlue.copy(alpha = 0.55f),
                     modifier = Modifier.size(22.dp),
                 )
@@ -205,7 +207,7 @@ fun GameHud(
                 text = if (isStageMode) {
                     "LV ${snapshot.level.toString().padStart(2, '0')}/$MAX_LEVEL"
                 } else {
-                    "單關 LV${snapshot.level.toString().padStart(2, '0')}"
+                    stringResource(R.string.hud_single_level, snapshot.level)
                 },
                 color = Color(0xFFFFD54F),
                 fontFamily = OrbitronFontFamily,
@@ -228,7 +230,7 @@ fun GameHud(
                         .padding(horizontal = 5.dp, vertical = 2.dp),
                 ) {
                     Text(
-                        text = if (snapshot.combo >= 2) "連×2" else "加分",
+                        text = stringResource(if (snapshot.combo >= 2) R.string.bonus_combo_badge else R.string.bonus_short_tag),
                         color = Color(0xFFFFE066),
                         fontFamily = JetBrainsMonoFontFamily,
                         fontWeight = FontWeight.Bold,
@@ -251,7 +253,7 @@ fun GameHud(
                     trackColor = Color(0xFF173164),
                 )
                 Text(
-                    text = "${snapshot.linesInCurrentLevel}/${snapshot.stageTargetLines}排",
+                    text = stringResource(R.string.hud_lines_progress, snapshot.linesInCurrentLevel, snapshot.stageTargetLines),
                     color = TextWhiteDigit,
                     fontFamily = JetBrainsMonoFontFamily,
                     fontWeight = FontWeight.Bold,
@@ -261,7 +263,7 @@ fun GameHud(
             } else {
                 Spacer(modifier = Modifier.weight(1f))
                 Text(
-                    text = "${snapshot.lines} 排",
+                    text = stringResource(R.string.hud_lines_count, snapshot.lines),
                     color = TextWhiteDigit,
                     fontFamily = JetBrainsMonoFontFamily,
                     fontWeight = FontWeight.Bold,

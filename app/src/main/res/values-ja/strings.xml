@@ -1,0 +1,150 @@
+<resources>
+    <string name="app_name">ブロックラッシュ99</string>
+    <string name="game_title_display">ブロックラッシュ99</string>
+
+    <!-- Modes -->
+    <string name="mode_stage">ステージ制</string>
+    <string name="mode_single_stage">シングル</string>
+    <string name="mode_stage_short">ステージ</string>
+    <string name="mode_stage_short_lines">目標%1$dライン</string>
+    <string name="mode_single_short">シングル</string>
+    <string name="bonus_short_tag">ボーナス</string>
+    <string name="bonus_combo_badge">連×2</string>
+
+    <!-- HUD -->
+    <string name="hud_pause">一時停止</string>
+    <string name="hud_resume">再開</string>
+    <string name="hud_cd_pause">ゲームを一時停止</string>
+    <string name="hud_cd_resume">ゲームを再開</string>
+    <string name="hud_cd_leaderboard">ランキング</string>
+    <string name="hud_cd_music_on">BGMをオン</string>
+    <string name="hud_cd_music_off">BGMをオフ</string>
+    <string name="hud_cd_sfx_on">効果音をオン</string>
+    <string name="hud_cd_sfx_off">効果音をオフ</string>
+    <string name="hud_single_level">LV %1$02d</string>
+    <string name="hud_lines_progress">%1$d/%2$d列</string>
+    <string name="hud_lines_count">%1$d 列</string>
+
+    <!-- Touch Controls -->
+    <string name="ctrl_left">左</string>
+    <string name="ctrl_left_cd">左に移動</string>
+    <string name="ctrl_right">右</string>
+    <string name="ctrl_right_cd">右に移動</string>
+    <string name="ctrl_rotate">回転</string>
+    <string name="ctrl_rotate_cd">ブロックを回転</string>
+    <string name="ctrl_hard_drop">急降下</string>
+    <string name="ctrl_hard_drop_cd">一気に落下</string>
+    <string name="ctrl_soft_drop">高速落下</string>
+    <string name="ctrl_soft_drop_cd">長押しで高速落下</string>
+    <string name="ctrl_hold">ホールド (HOLD)</string>
+    <string name="ctrl_hold_cd">ホールド／入れ替え</string>
+
+    <!-- Ready Overlay -->
+    <string name="best_record">ベスト：%1$d</string>
+    <string name="saved_detected_title">中断データがあります</string>
+    <string name="saved_progress_stage">%1$s%2$s · LV %3$d · %4$d/%5$d列 · スコア %6$d</string>
+    <string name="saved_progress_single">%1$s%2$s · LV %3$d · %4$d列 · スコア %5$d</string>
+    <string name="resume_saved_btn">続きから再開</string>
+    <string name="select_mode_label">ゲームモード</string>
+    <string name="stage_target_header">クリア目標ライン（現在：%1$d 列）</string>
+    <string name="preset_lines">%1$d列</string>
+    <string name="custom_target_label">カスタム目標 (1~99999)</string>
+    <string name="bonus_mode_title">ボーナスモード</string>
+    <string name="bonus_mode_on">ON</string>
+    <string name="bonus_mode_desc">連続合計×2 · 4ライン×5 · 全消し+30</string>
+    <string name="player_name_label">ニックネーム</string>
+    <string name="level_header_stage">開始レベル（現在：LV %1$d · 解放 LV %2$d/%3$d）</string>
+    <string name="level_header_single">挑戦レベル（現在：LV %1$d · 1~%2$d）</string>
+    <string name="level_input_stage">開始レベルを入力 (1~%1$d)</string>
+    <string name="level_input_single">挑戦レベルを入力 (1~%1$d)</string>
+    <string name="bgm_status_playlist">BGM：MP3リスト（%1$d 曲を順番再生 · 効果音は内蔵）</string>
+    <string name="bgm_status_default">BGM：%1$s · %2$d BPM</string>
+    <string name="btn_restart_new">最初から始める</string>
+    <string name="btn_start_game">スタート</string>
+    <string name="btn_reset">Reset</string>
+    <string name="cd_reset_all">中断データと設定を初期化</string>
+    <string name="reset_done_notice">中断データを消去し、設定を初期値に戻しました</string>
+    <string name="btn_view_leaderboard">ランキング</string>
+
+    <!-- Stage Clear Overlay -->
+    <string name="stage_clear_title">ステージ %1$d クリア！</string>
+    <string name="stage_clear_subtitle">%1$d 列クリア%2$s · 自動セーブ済み</string>
+    <string name="bonus_parens">（ボーナス）</string>
+    <string name="bonus_dot_tag"> · ボーナス</string>
+    <string name="btn_next_stage">ステージ %1$d へ</string>
+    <string name="btn_save_and_home">保存してホームへ</string>
+    <string name="stat_clear_lines">%1$d列</string>
+
+    <!-- Pause Overlay -->
+    <string name="pause_title">一時停止中</string>
+    <string name="pause_subtitle">%1$s%2$s · 自動セーブ済み</string>
+    <string name="btn_resume_game">ゲーム再開</string>
+    <string name="btn_restart">やり直し</string>
+    <string name="toggle_music_on">BGM ON</string>
+    <string name="toggle_music_off">BGM OFF</string>
+    <string name="toggle_sfx_on">SE ON</string>
+    <string name="toggle_sfx_off">SE OFF</string>
+    <string name="btn_leaderboard">ランキング</string>
+    <string name="btn_save_home_short">ホームへ</string>
+
+    <!-- Game Over / Victory -->
+    <string name="victory_title">LV 99 完全制覇！</string>
+    <string name="gameover_title">ゲームオーバー</string>
+    <string name="gameover_mode_stage">ステージ制（%1$d列/面）%2$s</string>
+    <string name="gameover_mode_single">シングルモード%1$s</string>
+    <string name="new_record_badge">ハイスコア更新！</string>
+    <string name="max_combo_label">最大コンボ：%1$dx</string>
+    <string name="saving_score">スコア保存中…</string>
+    <string name="score_saved_local">ランキングに記録しました</string>
+    <string name="btn_play_again">もう一度遊ぶ</string>
+    <string name="btn_home">ホームへ</string>
+
+    <!-- Leaderboard -->
+    <string name="leaderboard_title">ランキング</string>
+    <string name="cd_clear_leaderboard">記録を消去</string>
+    <string name="cd_close_leaderboard">ランキングを閉じる</string>
+    <string name="leaderboard_empty">まだ記録がありません\nプレイして1位を目指そう！</string>
+    <string name="leaderboard_error">ランキングを読み込めませんでした。</string>
+    <string name="leaderboard_row_meta">%1$s · LV %2$d · %3$d列 · %4$dx</string>
+
+    <!-- Music Card & Playlist Editor -->
+    <string name="music_card_playlist">BGM：MP3 プレイリスト</string>
+    <string name="music_card_default">BGM：内蔵ダイナミックBGM</string>
+    <string name="music_sub_playing">順番ループ再生（%1$d/%2$d曲目）· 効果音は内蔵</string>
+    <string name="music_sub_ready">順番ループ再生（%1$d/%2$d曲）· 効果音は内蔵</string>
+    <string name="music_sub_empty">リストが空のため内蔵BGMを再生中</string>
+    <string name="music_sub_saved">保存済み %1$d 曲 · 効果音は内蔵</string>
+    <string name="music_sub_default">レベルに応じて加速 · 効果音は内蔵</string>
+    <string name="btn_edit_playlist">プレイリスト編集（%1$d/%2$d）</string>
+    <string name="playlist_editor_title">プレイリスト編集 (%1$d/%2$d)</string>
+    <string name="cd_close_playlist">編集を閉じる</string>
+    <string name="playlist_editor_hint">スイッチON時に順番ループ再生（最大 %1$d 曲）。メイン画面の Reset では消えません。</string>
+    <string name="btn_add_mp3">+ *.mp3 追加</string>
+    <string name="btn_playlist_full">上限 10 曲</string>
+    <string name="cd_add_mp3">MP3を追加</string>
+    <string name="cd_reset_playlist">リストを空にする</string>
+    <string name="playlist_empty">MP3ファイルがありません\n「+ *.mp3 追加」から登録できます（最大10曲）</string>
+    <string name="playlist_current_track">再生中の曲</string>
+    <string name="cd_move_up">%1$s を上へ移動</string>
+    <string name="cd_move_down">%1$s を下へ移動</string>
+    <string name="cd_remove_track">%1$s を削除</string>
+    <string name="btn_done">完了</string>
+
+    <!-- Notices -->
+    <string name="notice_playlist_empty_hint">リストが空です。「プレイリスト編集」でMP3を追加してください</string>
+    <string name="notice_importing">MP3を読み込み中…</string>
+    <string name="notice_added_count">%1$d 曲を追加しました</string>
+    <string name="notice_added_limit">%1$d 曲追加、上限 %2$d 曲のため %3$d 曲スキップ</string>
+    <string name="notice_added_with_error">%1$d 曲追加（%2$s）</string>
+    <string name="notice_limit_reached">上限に達しました（最大 %1$d 曲）</string>
+    <string name="notice_none_added">ファイルは追加されませんでした</string>
+    <string name="notice_removed_track">削除：%1$s</string>
+    <string name="notice_playlist_cleared">リストを空にし、内蔵BGMに戻しました</string>
+    <string name="notice_skipped_non_mp3">非MP3をスキップ：%1$s</string>
+    <string name="notice_import_failed">読み込み失敗：%1$s</string>
+    <string name="default_player_name">プレイヤー</string>
+
+    <!-- Language Selector -->
+    <string name="language_label">表示言語</string>
+    <string name="language_follow_system">システム</string>
+</resources>

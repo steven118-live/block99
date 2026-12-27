@@ -1,5 +1,9 @@
 package com.example
 
+import android.content.ContextWrapper
+import android.content.res.AssetManager
+import android.content.res.Configuration
+import android.content.res.Resources
 import android.os.Bundle
 import androidx.activity.ComponentActivity
 import androidx.activity.SystemBarStyle
@@ -22,13 +26,19 @@ import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.layout.windowInsetsPadding
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.remember
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.toArgb
+import androidx.compose.ui.platform.LocalConfiguration
+import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.platform.LocalResources
 import androidx.compose.ui.unit.dp
+import java.util.Locale
 import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.LifecycleEventObserver
 import androidx.lifecycle.ViewModelProvider.AndroidViewModelFactory.Companion.APPLICATION_KEY
@@ -137,10 +147,36 @@ private fun GameScreen() {
         vm.pauseGame()
     }
 
-    HexTechBackground(
-        intensityPulse = snapshot.levelUpPulse,
-        isDanger = snapshot.isDanger,
+    // Provide instant, flicker-free in-app locale switching while keeping Activity context unwrapped cleanly
+    val baseContext = LocalContext.current
+    val baseConfig = LocalConfiguration.current
+    val languageTag = settings.appLanguageTag
+    val localizedContext = remember(baseContext, baseConfig, languageTag) {
+        if (languageTag.isBlank()) {
+            baseContext
+        } else {
+            val locale = Locale.forLanguageTag(languageTag)
+            val newConfig = Configuration(baseConfig).apply {
+                setLocale(locale)
+                setLayoutDirection(locale)
+            }
+            val configCtx = baseContext.createConfigurationContext(newConfig)
+            object : ContextWrapper(baseContext) {
+                override fun getResources(): Resources = configCtx.resources
+                override fun getAssets(): AssetManager = configCtx.assets
+            }
+        }
+    }
+
+    CompositionLocalProvider(
+        LocalContext provides localizedContext,
+        LocalConfiguration provides localizedContext.resources.configuration,
+        LocalResources provides localizedContext.resources,
     ) {
+        HexTechBackground(
+            intensityPulse = snapshot.levelUpPulse,
+            isDanger = snapshot.isDanger,
+        ) {
         Box(
             modifier = Modifier
                 .fillMaxSize()
@@ -221,6 +257,8 @@ private fun GameScreen() {
                     useCustomPlaylist = settings.useCustomPlaylist,
                     notice = customMusicNotice,
                     onAddMp3 = launchMp3Picker,
+                    onMoveTrackUp = vm::movePlaylistTrackUp,
+                    onMoveTrackDown = vm::movePlaylistTrackDown,
                     onRemoveTrack = vm::removePlaylistTrack,
                     onResetPlaylist = vm::clearPlaylist,
                     onDismiss = vm::closePlaylistEditor,
@@ -243,6 +281,7 @@ private fun GameScreen() {
                     playlistCount = playlist.size,
                     currentTrackIndex = currentTrackIndex,
                     customMusicNotice = customMusicNotice,
+                    selectedLanguageTag = settings.appLanguageTag,
                     onPlayerNameChange = vm::updatePlayerName,
                     onSelectMode = vm::selectGameMode,
                     onSelectStageTarget = vm::selectStageTargetLines,
@@ -253,6 +292,7 @@ private fun GameScreen() {
                     onResumeSaved = vm::resumeSavedGame,
                     onStart = vm::startNewGame,
                     onResetAll = vm::resetAllProgressAndSettings,
+                    onSelectLanguage = vm::setAppLanguageTag,
                     onOpenLeaderboard = vm::openLeaderboard,
                 )
                 snapshot.phase == GamePhase.STAGE_CLEAR -> StageClearOverlay(
@@ -286,5 +326,6 @@ private fun GameScreen() {
                 )
             }
         }
+    }
     }
 }

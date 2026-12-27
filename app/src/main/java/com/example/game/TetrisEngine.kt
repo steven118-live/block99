@@ -511,10 +511,18 @@ class TetrisEngine(
             clearTimerMs = 0L
             combo++
             if (combo > maxCombo) maxCombo = combo
-            pendingLineDelta = computeBonusLineDelta(fullRows.size)
+            val fullRowSet = fullRows.toSet()
+            val isPerfectClear = (0 until BOARD_HEIGHT).all { r ->
+                r in fullRowSet || board[r].all { it == 0 }
+            }
+            val perfectClearBonus = if (bonusMode && isPerfectClear) 30 else 0
+            pendingLineDelta = computeBonusLineDelta(fullRows.size) + perfectClearBonus
             spawnLineClearParticles(fullRows)
-            awardLineClearScore(fullRows.size, pendingLineDelta)
-            screenShake = max(screenShake, 0.25f + fullRows.size * 0.16f)
+            awardLineClearScore(fullRows.size, pendingLineDelta, perfectClearBonus > 0)
+            screenShake = max(
+                screenShake,
+                if (perfectClearBonus > 0) 0.72f else 0.25f + fullRows.size * 0.16f,
+            )
             onEvent(GameEvent.LineClear(fullRows.size, combo))
         } else {
             combo = 0
@@ -533,6 +541,7 @@ class TetrisEngine(
      * - Clearing 4 lines at once counts as 4 * 5 = 20 base lines.
      * - When clearing continuously (combo >= 2), the cumulative uninterrupted streak total is doubled (x2),
      *   applied incrementally so lines are credited immediately toward stage clear.
+     * - A Perfect Clear (entire board empty after clearing) adds a flat +30 lines directly.
      */
     private fun computeBonusLineDelta(clearedCount: Int): Int {
         if (!bonusMode) {
@@ -546,7 +555,7 @@ class TetrisEngine(
         return delta
     }
 
-    private fun awardLineClearScore(count: Int, creditedLines: Int) {
+    private fun awardLineClearScore(count: Int, creditedLines: Int, bonusPerfectClear: Boolean) {
         val isTetris = count == 4
         val base = when (count) {
             1 -> 100L
@@ -563,23 +572,28 @@ class TetrisEngine(
 
         val midY = clearingRows.average().toFloat()
         val label = when {
-            bonusMode && count == 4 && combo >= 2 -> "TETRIS×5 連消×2!"
+            bonusPerfectClear && count == 4 -> "ALL CLEAR +30! ×5"
+            bonusPerfectClear -> "ALL CLEAR +30L!"
+            bonusMode && count == 4 && combo >= 2 -> "TETRIS×5  ×2!"
             bonusMode && count == 4 -> "TETRIS 4×5!"
-            bonusMode && combo >= 2 -> "連消合計×2!"
+            bonusMode && combo >= 2 -> "COMBO ×2!"
             count == 4 -> if (b2bMultiplier > 1.0) "BACK-TO-BACK!" else "TETRIS!"
             count == 3 -> "TRIPLE!"
             count == 2 -> "DOUBLE!"
             else -> "+$total"
         }
         val sub = when {
-            bonusMode && combo >= 2 -> "+${creditedLines}排 (合計 ${streakBaseLines}×2=${streakAwardedLines})"
-            bonusMode && count == 4 -> "+${creditedLines}排 (+$total)"
+            bonusPerfectClear && combo >= 2 -> "+${creditedLines}L (${streakBaseLines}×2 +30)"
+            bonusPerfectClear -> "+${creditedLines}L (+$total)"
+            bonusMode && combo >= 2 -> "+${creditedLines}L (${streakBaseLines}×2=${streakAwardedLines})"
+            bonusMode && count == 4 -> "+${creditedLines}L (+$total)"
             count >= 2 && combo > 1 -> "+$total  x$combo"
             count >= 2 -> "+$total"
             combo > 1 -> "COMBO x$combo"
             else -> ""
         }
         val colorId = when {
+            bonusPerfectClear -> 2
             bonusMode && (count == 4 || combo >= 2) -> 5
             count == 4 -> 2
             count == 3 -> 5
@@ -595,7 +609,7 @@ class TetrisEngine(
                 y = midY,
                 life = 1f,
                 colorId = colorId,
-                scale = if (count == 4 || (bonusMode && combo >= 2)) 1.3f else 1.05f,
+                scale = if (bonusPerfectClear) 1.4f else if (count == 4 || (bonusMode && combo >= 2)) 1.3f else 1.05f,
             ),
         )
     }

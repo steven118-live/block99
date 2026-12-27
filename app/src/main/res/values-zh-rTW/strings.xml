@@ -1,0 +1,150 @@
+<resources>
+    <string name="app_name">方塊極速99</string>
+    <string name="game_title_display">方塊極速99</string>
+
+    <!-- Modes -->
+    <string name="mode_stage">過關模式</string>
+    <string name="mode_single_stage">單一關卡</string>
+    <string name="mode_stage_short">過關</string>
+    <string name="mode_stage_short_lines">過關%1$d排</string>
+    <string name="mode_single_short">單關</string>
+    <string name="bonus_short_tag">加分</string>
+    <string name="bonus_combo_badge">連×2</string>
+
+    <!-- HUD -->
+    <string name="hud_pause">暫停</string>
+    <string name="hud_resume">繼續</string>
+    <string name="hud_cd_pause">暫停遊戲</string>
+    <string name="hud_cd_resume">繼續遊戲</string>
+    <string name="hud_cd_leaderboard">排行榜</string>
+    <string name="hud_cd_music_on">開啟配樂</string>
+    <string name="hud_cd_music_off">關閉配樂</string>
+    <string name="hud_cd_sfx_on">開啟音效</string>
+    <string name="hud_cd_sfx_off">關閉音效</string>
+    <string name="hud_single_level">單關 LV%1$02d</string>
+    <string name="hud_lines_progress">%1$d/%2$d排</string>
+    <string name="hud_lines_count">%1$d 排</string>
+
+    <!-- Touch Controls -->
+    <string name="ctrl_left">左移</string>
+    <string name="ctrl_left_cd">向左移動</string>
+    <string name="ctrl_right">右移</string>
+    <string name="ctrl_right_cd">向右移動</string>
+    <string name="ctrl_rotate">旋轉</string>
+    <string name="ctrl_rotate_cd">旋轉方塊</string>
+    <string name="ctrl_hard_drop">直落</string>
+    <string name="ctrl_hard_drop_cd">直接下降到底</string>
+    <string name="ctrl_soft_drop">加速下降</string>
+    <string name="ctrl_soft_drop_cd">按住加速下降</string>
+    <string name="ctrl_hold">暫存方塊 (HOLD)</string>
+    <string name="ctrl_hold_cd">暫存或交換方塊</string>
+
+    <!-- Ready Overlay -->
+    <string name="best_record">最高紀錄：%1$d</string>
+    <string name="saved_detected_title">偵測到前次中斷進度</string>
+    <string name="saved_progress_stage">%1$s%2$s · LV %3$d · %4$d/%5$d排 · 分數 %6$d</string>
+    <string name="saved_progress_single">%1$s%2$s · LV %3$d · 已消 %4$d排 · 分數 %5$d</string>
+    <string name="resume_saved_btn">繼續前次中斷</string>
+    <string name="select_mode_label">選擇遊戲模式</string>
+    <string name="stage_target_header">每關統一過關排數（目前：%1$d 排）</string>
+    <string name="preset_lines">%1$d排</string>
+    <string name="custom_target_label">自訂過關排數 (1~99999)</string>
+    <string name="bonus_mode_title">加分模式</string>
+    <string name="bonus_mode_on">已開啟</string>
+    <string name="bonus_mode_desc">連消合計×2 · 4排×5 · 完全清0 +30排</string>
+    <string name="player_name_label">玩家暱稱</string>
+    <string name="level_header_stage">起始關卡（目前：LV %1$d · 已解鎖 LV %2$d/%3$d）</string>
+    <string name="level_header_single">挑戰關卡（目前：LV %1$d · 可填 1~%2$d）</string>
+    <string name="level_input_stage">直接輸入起始關卡 (1~%1$d)</string>
+    <string name="level_input_single">直接輸入挑戰關卡 (1~%1$d)</string>
+    <string name="bgm_status_playlist">配樂：MP3 播放清單（依序播放 %1$d 首 · 音效維持內建）</string>
+    <string name="bgm_status_default">配樂：%1$s · %2$d BPM</string>
+    <string name="btn_restart_new">重新開始新遊戲</string>
+    <string name="btn_start_game">開始挑戰</string>
+    <string name="btn_reset">Reset</string>
+    <string name="cd_reset_all">清除進度並還原預設設定</string>
+    <string name="reset_done_notice">已清除前次中斷進度，並將設定值還原為預設值</string>
+    <string name="btn_view_leaderboard">查看排行榜</string>
+
+    <!-- Stage Clear Overlay -->
+    <string name="stage_clear_title">第 %1$d 關 過關！</string>
+    <string name="stage_clear_subtitle">已達成 %1$d 排目標%2$s · 進度已自動存檔</string>
+    <string name="bonus_parens">（加分模式）</string>
+    <string name="bonus_dot_tag"> · 加分模式</string>
+    <string name="btn_next_stage">進入第 %1$d 關</string>
+    <string name="btn_save_and_home">存檔並回主畫面</string>
+    <string name="stat_clear_lines">%1$d排</string>
+
+    <!-- Pause Overlay -->
+    <string name="pause_title">遊戲已暫停</string>
+    <string name="pause_subtitle">%1$s%2$s · 進度已自動存檔</string>
+    <string name="btn_resume_game">繼續遊戲</string>
+    <string name="btn_restart">重新開始</string>
+    <string name="toggle_music_on">配樂 開</string>
+    <string name="toggle_music_off">配樂 關</string>
+    <string name="toggle_sfx_on">音效 開</string>
+    <string name="toggle_sfx_off">音效 關</string>
+    <string name="btn_leaderboard">排行榜</string>
+    <string name="btn_save_home_short">存檔回首頁</string>
+
+    <!-- Game Over / Victory -->
+    <string name="victory_title">LV 99 全破！</string>
+    <string name="gameover_title">遊戲結束</string>
+    <string name="gameover_mode_stage">過關模式（每關 %1$d 排）%2$s</string>
+    <string name="gameover_mode_single">單一關卡模式%1$s</string>
+    <string name="new_record_badge">新最高紀錄！</string>
+    <string name="max_combo_label">最高連擊：%1$dx</string>
+    <string name="saving_score">正在儲存成績…</string>
+    <string name="score_saved_local">已記錄至本機排行榜</string>
+    <string name="btn_play_again">再玩一次</string>
+    <string name="btn_home">回主畫面</string>
+
+    <!-- Leaderboard -->
+    <string name="leaderboard_title">本機排行榜</string>
+    <string name="cd_clear_leaderboard">清除紀錄</string>
+    <string name="cd_close_leaderboard">關閉排行榜</string>
+    <string name="leaderboard_empty">尚無上榜紀錄\n快來完成一局成為第一名！</string>
+    <string name="leaderboard_error">無法讀取本機排行榜。</string>
+    <string name="leaderboard_row_meta">%1$s · LV %2$d · %3$d排 · %4$dx</string>
+
+    <!-- Music Card & Playlist Editor -->
+    <string name="music_card_playlist">背景音樂：MP3 播放清單</string>
+    <string name="music_card_default">背景音樂：預設動態配樂</string>
+    <string name="music_sub_playing">依序循環播放（目前第 %1$d/%2$d 首）· 音效維持內建</string>
+    <string name="music_sub_ready">依序循環播放（共 %1$d/%2$d 首）· 音效維持內建</string>
+    <string name="music_sub_empty">清單尚無曲目，暫播預設音樂</string>
+    <string name="music_sub_saved">已存清單 %1$d 首 · 音效維持內建</string>
+    <string name="music_sub_default">隨關卡加速變化 · 音效維持內建</string>
+    <string name="btn_edit_playlist">編修播放清單（%1$d/%2$d）</string>
+    <string name="playlist_editor_title">編修播放清單 (%1$d/%2$d)</string>
+    <string name="cd_close_playlist">關閉播放清單</string>
+    <string name="playlist_editor_hint">切換開關開啟時會依序循環播放（最多 %1$d 首）；主畫面 Reset 不會清除清單。</string>
+    <string name="btn_add_mp3">+ 新增 *.mp3</string>
+    <string name="btn_playlist_full">已滿 10 首</string>
+    <string name="cd_add_mp3">新增 MP3</string>
+    <string name="cd_reset_playlist">清空播放清單</string>
+    <string name="playlist_empty">目前尚無任何 MP3 檔案\n請點選上方「+ 新增 *.mp3」加入（最多 10 首）</string>
+    <string name="playlist_current_track">目前曲目</string>
+    <string name="cd_move_up">上移 %1$s</string>
+    <string name="cd_move_down">下移 %1$s</string>
+    <string name="cd_remove_track">移除 %1$s</string>
+    <string name="btn_done">完成</string>
+
+    <!-- Notices -->
+    <string name="notice_playlist_empty_hint">播放清單目前為空，請先點「編修清單」新增 MP3</string>
+    <string name="notice_importing">正在匯入 MP3…</string>
+    <string name="notice_added_count">已加入 %1$d 首 MP3</string>
+    <string name="notice_added_limit">已加入 %1$d 首，達上限 %2$d 首（略過 %3$d 首）</string>
+    <string name="notice_added_with_error">已加入 %1$d 首（%2$s）</string>
+    <string name="notice_limit_reached">播放清單已達上限（最多 %1$d 首）</string>
+    <string name="notice_none_added">未新增任何檔案</string>
+    <string name="notice_removed_track">已移除：%1$s</string>
+    <string name="notice_playlist_cleared">已清空 MP3 播放清單，切回預設音樂</string>
+    <string name="notice_skipped_non_mp3">已略過非 .mp3 檔案：%1$s</string>
+    <string name="notice_import_failed">匯入失敗：%1$s</string>
+    <string name="default_player_name">方塊玩家</string>
+
+    <!-- Language Selector -->
+    <string name="language_label">介面語言</string>
+    <string name="language_follow_system">跟隨系統</string>
+</resources>
