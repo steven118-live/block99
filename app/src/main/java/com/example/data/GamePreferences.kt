@@ -12,11 +12,14 @@ import com.example.game.MAX_STAGE_TARGET_LINES
 import com.example.game.MIN_STAGE_TARGET_LINES
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.map
+import org.json.JSONArray
 
 private val Context.gamePrefsDataStore by preferencesDataStore(name = "neon_blocks_99_prefs")
+const val MAX_PLAYER_ROSTER_SIZE = 20
 
 data class LocalGameSettings(
     val playerName: String = "方塊玩家",
+    val playerRoster: List<String> = emptyList(),
     val bestScore: Long = 0L,
     val highestLevel: Int = 1,
     val musicEnabled: Boolean = true,
@@ -24,6 +27,7 @@ data class LocalGameSettings(
     val lastGameMode: GameMode = GameMode.STAGE,
     val lastStageTargetLines: Int = 100,
     val bonusModeEnabled: Boolean = false,
+    val milestonePopupEnabled: Boolean = true,
     val customMusicName: String = "",
     val useCustomPlaylist: Boolean = false,
     val appLanguageTag: String = "",
@@ -31,6 +35,7 @@ data class LocalGameSettings(
 
 class GamePreferences(private val context: Context) {
     private val keyPlayerName = stringPreferencesKey("player_name")
+    private val keyPlayerRoster = stringPreferencesKey("player_roster_json")
     private val keyBestScore = longPreferencesKey("best_score")
     private val keyHighestLevel = intPreferencesKey("highest_level")
     private val keyMusicEnabled = booleanPreferencesKey("music_enabled")
@@ -38,14 +43,23 @@ class GamePreferences(private val context: Context) {
     private val keyLastGameMode = stringPreferencesKey("last_game_mode")
     private val keyLastStageTargetLines = intPreferencesKey("last_stage_target_lines")
     private val keyBonusModeEnabled = booleanPreferencesKey("bonus_mode_enabled")
+    private val keyMilestonePopupEnabled = booleanPreferencesKey("milestone_popup_enabled")
     private val keyCustomMusicName = stringPreferencesKey("custom_music_name")
     private val keyUseCustomPlaylist = booleanPreferencesKey("use_custom_playlist")
     private val keyAppLanguageTag = stringPreferencesKey("app_language_tag")
 
     val settings: Flow<LocalGameSettings> = context.gamePrefsDataStore.data.map { prefs ->
         val rawMode = prefs[keyLastGameMode]
+        val currentName = prefs[keyPlayerName]?.takeIf { it.isNotBlank() } ?: "方塊玩家"
+        val parsedRoster = decodeRoster(prefs[keyPlayerRoster])
+        val effectiveRoster = if (parsedRoster.isNotEmpty()) {
+            parsedRoster
+        } else {
+            listOf(currentName)
+        }
         LocalGameSettings(
-            playerName = prefs[keyPlayerName]?.takeIf { it.isNotBlank() } ?: "方塊玩家",
+            playerName = currentName,
+            playerRoster = effectiveRoster,
             bestScore = (prefs[keyBestScore] ?: 0L).coerceAtLeast(0L),
             highestLevel = (prefs[keyHighestLevel] ?: 1).coerceIn(1, 99),
             musicEnabled = prefs[keyMusicEnabled] ?: true,
@@ -54,6 +68,7 @@ class GamePreferences(private val context: Context) {
             lastStageTargetLines = (prefs[keyLastStageTargetLines] ?: 100)
                 .coerceIn(MIN_STAGE_TARGET_LINES, MAX_STAGE_TARGET_LINES),
             bonusModeEnabled = prefs[keyBonusModeEnabled] ?: false,
+            milestonePopupEnabled = prefs[keyMilestonePopupEnabled] ?: true,
             customMusicName = prefs[keyCustomMusicName].orEmpty(),
             useCustomPlaylist = prefs[keyUseCustomPlaylist] ?: false,
             appLanguageTag = prefs[keyAppLanguageTag].orEmpty(),
@@ -76,11 +91,28 @@ class GamePreferences(private val context: Context) {
         }
     }
 
+    suspend fun setPlayerRoster(roster: List<String>) {
+        val cleaned = roster
+            .map { it.trim().take(20) }
+            .filter { it.isNotEmpty() }
+            .distinct()
+            .take(MAX_PLAYER_ROSTER_SIZE)
+        context.gamePrefsDataStore.edit { prefs ->
+            prefs[keyPlayerRoster] = encodeRoster(cleaned)
+        }
+    }
+
     suspend fun setGameModeConfig(mode: GameMode, targetLines: Int, bonusMode: Boolean) {
         context.gamePrefsDataStore.edit { prefs ->
             prefs[keyLastGameMode] = mode.name
             prefs[keyLastStageTargetLines] = targetLines.coerceIn(MIN_STAGE_TARGET_LINES, MAX_STAGE_TARGET_LINES)
             prefs[keyBonusModeEnabled] = bonusMode
+        }
+    }
+
+    suspend fun setMilestonePopupEnabled(enabled: Boolean) {
+        context.gamePrefsDataStore.edit { prefs ->
+            prefs[keyMilestonePopupEnabled] = enabled
         }
     }
 
@@ -115,20 +147,45 @@ class GamePreferences(private val context: Context) {
     }
 
     /**
-     * Resets all configurable settings back to defaults while preserving bestScore
-     * and the user's MP3 playlist entries (only switches music mode back to default synth).
+     * Resets all configurable settings back to defaults while preserving bestScore,
+     * the user's MP3 playlist entries, and the saved player roster list.
      */
     suspend fun resetToDefaults() {
         context.gamePrefsDataStore.edit { prefs ->
-            prefs[keyPlayerName] = "方塊玩家"
+            val currentRoster = decodeRoster(prefs[keyPlayerRoster])
+            prefs[keyPlayerName] = currentRoster.firstOrNull() ?: "方塊玩家"
             prefs[keyMusicEnabled] = true
             prefs[keySfxEnabled] = true
             prefs[keyLastGameMode] = GameMode.STAGE.name
             prefs[keyLastStageTargetLines] = 100
             prefs[keyBonusModeEnabled] = false
+            prefs[keyMilestonePopupEnabled] = true
             prefs[keyHighestLevel] = 1
             prefs[keyUseCustomPlaylist] = false
             prefs[keyAppLanguageTag] = ""
+        }
+    }
+
+    private fun encodeRoster(names: List<String>): String {
+        val arr = JSONArray()
+        names.forEach { arr.put(it) }
+        return arr.toString()
+    }
+
+    private fun decodeRoster(raw: String?): List<String> {
+        if (raw.isNullOrBlank()) return emptyList()
+        return try {
+            val arr = JSONArray(raw)
+            val result = mutableListOf<String>()
+            for (i in 0 until arr.length()) {
+                val item = arr.optString(i).trim().take(20)
+                if (item.isNotEmpty() && item !in result) {
+                    result.add(item)
+                }
+            }
+            result.take(MAX_PLAYER_ROSTER_SIZE)
+        } catch (_: Throwable) {
+            emptyList()
         }
     }
 }

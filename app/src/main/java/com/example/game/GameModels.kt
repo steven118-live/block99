@@ -16,6 +16,7 @@ enum class GamePhase {
     PLAYING,
     PAUSED,
     STAGE_CLEAR,
+    MILESTONE_SCORE,
     GAME_OVER,
     VICTORY,
 }
@@ -63,6 +64,7 @@ data class SavedGameState(
     val maxCombo: Int,
     val streakBaseLines: Int = 0,
     val streakAwardedLines: Int = 0,
+    val lastMilestoneThousand: Int = 0,
     val backToBack: Boolean,
     val board: Array<IntArray>,
     val activePiece: ActivePiece?,
@@ -86,6 +88,7 @@ sealed interface GameEvent {
     data class LineClear(val count: Int, val combo: Int) : GameEvent
     data class LevelUp(val level: Int) : GameEvent
     data class StageClear(val clearedLevel: Int) : GameEvent
+    data class MilestoneReached(val linesMilestone: Int) : GameEvent
     data object StateChanged : GameEvent
     data object GameOver : GameEvent
     data object Victory : GameEvent
@@ -112,6 +115,7 @@ data class GameSnapshot(
     val maxCombo: Int = 0,
     val streakBaseLines: Int = 0,
     val streakAwardedLines: Int = 0,
+    val milestoneLines: Int = 0,
     val clearingRows: List<Int> = emptyList(),
     val clearFlashProgress: Float = 0f,
     val isDanger: Boolean = false,

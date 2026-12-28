@@ -12,6 +12,7 @@ import com.example.data.GameSaveStore
 import com.example.data.LeaderboardEntry
 import com.example.data.LeaderboardRepository
 import com.example.data.LocalGameSettings
+import com.example.data.MAX_PLAYER_ROSTER_SIZE
 import com.example.data.MAX_PLAYLIST_SIZE
 import com.example.data.PlaylistImportError
 import com.example.data.PlaylistTrack
@@ -35,6 +36,7 @@ import kotlinx.coroutines.flow.SharingStarted
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.catch
+import kotlinx.coroutines.flow.combine
 import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.flow.stateIn
 import kotlinx.coroutines.flow.update
@@ -80,11 +82,31 @@ class GameViewModel(
     private val _bonusModeEnabled = MutableStateFlow(false)
     val bonusModeEnabled: StateFlow<Boolean> = _bonusModeEnabled.asStateFlow()
 
+    private val _milestonePopupEnabled = MutableStateFlow(true)
+    val milestonePopupEnabled: StateFlow<Boolean> = _milestonePopupEnabled.asStateFlow()
+
     private val _selectedStartLevel = MutableStateFlow(1)
     val selectedStartLevel: StateFlow<Int> = _selectedStartLevel.asStateFlow()
 
-    private val _savedGame = MutableStateFlow<SavedGameState?>(null)
-    val savedGame: StateFlow<SavedGameState?> = _savedGame.asStateFlow()
+    private val _savedGamesByPlayer = MutableStateFlow<Map<String, SavedGameState>>(emptyMap())
+
+    val savedGame: StateFlow<SavedGameState?> =
+        combine(_settings, _savedGamesByPlayer) { local, map ->
+            map[saveStore.playerKey(local.playerName)]
+        }.stateIn(
+            scope = viewModelScope,
+            started = SharingStarted.Eagerly,
+            initialValue = null,
+        )
+
+    val savedPlayerNames: StateFlow<Set<String>> =
+        _savedGamesByPlayer
+            .map { it.keys }
+            .stateIn(
+                scope = viewModelScope,
+                started = SharingStarted.Eagerly,
+                initialValue = emptySet(),
+            )
 
     private val _showLeaderboard = MutableStateFlow(false)
     val showLeaderboard: StateFlow<Boolean> = _showLeaderboard.asStateFlow()
@@ -104,6 +126,12 @@ class GameViewModel(
     private val _showPlaylistEditor = MutableStateFlow(false)
     val showPlaylistEditor: StateFlow<Boolean> = _showPlaylistEditor.asStateFlow()
 
+    private val _showPlayerRosterEditor = MutableStateFlow(false)
+    val showPlayerRosterEditor: StateFlow<Boolean> = _showPlayerRosterEditor.asStateFlow()
+
+    private val _playerRosterNotice = MutableStateFlow<CustomMusicNotice?>(null)
+    val playerRosterNotice: StateFlow<CustomMusicNotice?> = _playerRosterNotice.asStateFlow()
+
     val leaderboardState: StateFlow<UiState<List<LeaderboardEntry>>> =
         repository.observeTopScores()
             .map<List<LeaderboardEntry>, UiState<List<LeaderboardEntry>>> { UiState.Success(it) }
@@ -121,6 +149,8 @@ class GameViewModel(
     private var lastSubmittedGame = false
     private var initializedModeFromPrefs = false
     private var playlistLoaded = false
+    private var savesLoaded = false
+    private var activeSessionPlayerName: String = "方塊玩家"
 
     init {
         audioEngine.setOnTrackChangedListener { idx ->
@@ -129,19 +159,24 @@ class GameViewModel(
         audioEngine.start()
 
         viewModelScope.launch {
-            _savedGame.value = saveStore.load()
-        }
-
-        viewModelScope.launch {
             preferences.settings.collect { local ->
                 _settings.value = local
                 engine.setBestScore(local.bestScore)
+                engine.setMilestonePopupEnabled(local.milestonePopupEnabled)
                 audioEngine.setPreferences(local.musicEnabled, local.sfxEnabled)
                 if (!initializedModeFromPrefs) {
                     initializedModeFromPrefs = true
                     _selectedMode.value = local.lastGameMode
                     _selectedStageTarget.value = local.lastStageTargetLines
                     _bonusModeEnabled.value = local.bonusModeEnabled
+                    _milestonePopupEnabled.value = local.milestonePopupEnabled
+                    activeSessionPlayerName = local.playerName
+                }
+                if (!savesLoaded) {
+                    savesLoaded = true
+                    saveStore.loadAll(legacyOwnerName = local.playerName)
+                    val allowed = (local.playerRoster + local.playerName).toSet()
+                    _savedGamesByPlayer.value = saveStore.retainOnly(allowed)
                 }
                 if (!playlistLoaded) {
                     playlistLoaded = true
@@ -188,6 +223,14 @@ class GameViewModel(
         }
     }
 
+    fun setMilestonePopupEnabled(enabled: Boolean) {
+        _milestonePopupEnabled.value = enabled
+        engine.setMilestonePopupEnabled(enabled)
+        viewModelScope.launch {
+            preferences.setMilestonePopupEnabled(enabled)
+        }
+    }
+
     fun selectStartLevel(level: Int) {
         _selectedStartLevel.value = level.coerceIn(1, MAX_LEVEL)
     }
@@ -198,45 +241,56 @@ class GameViewModel(
         val mode = _selectedMode.value
         val target = _selectedStageTarget.value.coerceIn(MIN_STAGE_TARGET_LINES, MAX_STAGE_TARGET_LINES)
         val bonus = _bonusModeEnabled.value
+        val milestonePopup = _milestonePopupEnabled.value
         val level = _selectedStartLevel.value.coerceIn(1, MAX_LEVEL)
+        val playerKey = saveStore.playerKey(_settings.value.playerName)
+        activeSessionPlayerName = playerKey
 
         viewModelScope.launch {
             preferences.setGameModeConfig(mode, target, bonus)
-            saveStore.clear()
+            preferences.setMilestonePopupEnabled(milestonePopup)
+            val updated = saveStore.clearForPlayer(playerKey)
+            _savedGamesByPlayer.value = updated
         }
         engine.startNewGame(
             mode = mode,
             startLevel = level,
             targetLinesPerStage = target,
             bonusModeEnabled = bonus,
+            milestonePopup = milestonePopup,
         )
         viewModelScope.launch(Dispatchers.IO) {
             audioEngine.restartMusicFromBeginning()
         }
-        _savedGame.value = engine.exportSaveState()
+        persistCurrentState()
         pushSnapshotAndAudio()
     }
 
     /**
-     * Clears any interrupted saved game and resets all settings back to default values.
-     * The user's MP3 playlist entries are preserved; only the music source switch returns to default synth.
+     * Clears the current player's interrupted saved game and resets configurable settings back to defaults.
+     * The user's MP3 playlist entries and saved player roster list are BOTH preserved.
      */
     fun resetAllProgressAndSettings() {
         lastSubmittedGame = false
         _saveStatus.value = ScoreSaveStatus()
-        _savedGame.value = null
+        val currentPlayer = _settings.value.playerName
+        val nextDefaultPlayer = _settings.value.playerRoster.firstOrNull() ?: "方塊玩家"
         _selectedMode.value = GameMode.STAGE
         _selectedStageTarget.value = 100
         _bonusModeEnabled.value = false
+        _milestonePopupEnabled.value = true
+        engine.setMilestonePopupEnabled(true)
         _selectedStartLevel.value = 1
         _customMusicNotice.value = null
+        activeSessionPlayerName = nextDefaultPlayer
         audioEngine.setPreferences(musicOn = true, sfxOn = true)
         viewModelScope.launch {
             val files = _playlist.value.map { customMusicStore.fileForTrack(it) }
             withContext(Dispatchers.IO) {
                 audioEngine.configurePlaylist(files = files, usePlaylist = false, resetToFirst = true)
             }
-            saveStore.clear()
+            val updated = saveStore.clearForPlayer(currentPlayer)
+            _savedGamesByPlayer.value = updated
             preferences.resetToDefaults()
         }
     }
@@ -408,12 +462,15 @@ class GameViewModel(
     }
 
     fun resumeSavedGame() {
-        val save = _savedGame.value ?: return
+        val currentName = _settings.value.playerName
+        val save = _savedGamesByPlayer.value[saveStore.playerKey(currentName)] ?: return
         lastSubmittedGame = false
         _saveStatus.value = ScoreSaveStatus()
+        activeSessionPlayerName = currentName
         _selectedMode.value = save.gameMode
         _selectedStageTarget.value = save.stageTargetLines
         _bonusModeEnabled.value = save.bonusMode
+        engine.setMilestonePopupEnabled(_milestonePopupEnabled.value)
         engine.restoreFromSave(save)
         pushSnapshotAndAudio()
     }
@@ -424,9 +481,143 @@ class GameViewModel(
         pushSnapshotAndAudio()
     }
 
+    fun continueFromMilestone() {
+        engine.continueFromMilestone()
+        persistCurrentState()
+        pushSnapshotAndAudio()
+    }
+
     fun updatePlayerName(name: String) {
+        val cleaned = name.trim().take(20)
+        if (cleaned.isEmpty()) return
+        _settings.update { it.copy(playerName = cleaned) }
         viewModelScope.launch {
-            preferences.setPlayerName(name)
+            preferences.setPlayerName(cleaned)
+        }
+    }
+
+    fun openPlayerRosterEditor() {
+        _playerRosterNotice.value = null
+        _showPlayerRosterEditor.value = true
+    }
+
+    fun closePlayerRosterEditor() {
+        _showPlayerRosterEditor.value = false
+    }
+
+    fun addPlayerToRoster(rawName: String) {
+        val cleaned = rawName.trim().take(20)
+        if (cleaned.isEmpty()) {
+            _playerRosterNotice.value = CustomMusicNotice(
+                resId = R.string.roster_notice_empty,
+                isError = true,
+            )
+            return
+        }
+        val current = _settings.value.playerRoster
+        if (current.size >= MAX_PLAYER_ROSTER_SIZE) {
+            _playerRosterNotice.value = CustomMusicNotice(
+                resId = R.string.roster_notice_limit,
+                args = listOf(MAX_PLAYER_ROSTER_SIZE),
+                isError = true,
+            )
+            return
+        }
+        if (cleaned in current) {
+            _playerRosterNotice.value = CustomMusicNotice(
+                resId = R.string.roster_notice_duplicate,
+                args = listOf(cleaned),
+                isError = true,
+            )
+            return
+        }
+        val updated = current + cleaned
+        _settings.update { it.copy(playerRoster = updated, playerName = cleaned) }
+        _playerRosterNotice.value = CustomMusicNotice(
+            resId = R.string.roster_notice_added,
+            args = listOf(cleaned),
+            isError = false,
+        )
+        viewModelScope.launch {
+            preferences.setPlayerRoster(updated)
+            preferences.setPlayerName(cleaned)
+        }
+    }
+
+    fun renamePlayerInRoster(oldName: String, rawNewName: String) {
+        val cleaned = rawNewName.trim().take(20)
+        if (cleaned.isEmpty()) {
+            _playerRosterNotice.value = CustomMusicNotice(
+                resId = R.string.roster_notice_empty,
+                isError = true,
+            )
+            return
+        }
+        if (cleaned == oldName) return
+        val current = _settings.value.playerRoster
+        if (cleaned in current) {
+            _playerRosterNotice.value = CustomMusicNotice(
+                resId = R.string.roster_notice_duplicate,
+                args = listOf(cleaned),
+                isError = true,
+            )
+            return
+        }
+        val updated = current.map { if (it == oldName) cleaned else it }
+        val newActive = if (_settings.value.playerName == oldName) cleaned else _settings.value.playerName
+        if (activeSessionPlayerName == oldName) {
+            activeSessionPlayerName = cleaned
+        }
+        _settings.update { it.copy(playerRoster = updated, playerName = newActive) }
+        _playerRosterNotice.value = CustomMusicNotice(
+            resId = R.string.roster_notice_renamed,
+            args = listOf(cleaned),
+            isError = false,
+        )
+        viewModelScope.launch {
+            preferences.setPlayerRoster(updated)
+            preferences.setPlayerName(newActive)
+            val updatedSaves = saveStore.renamePlayer(oldName, cleaned)
+            _savedGamesByPlayer.value = updatedSaves
+        }
+    }
+
+    fun removePlayerFromRoster(name: String) {
+        val current = _settings.value.playerRoster
+        val updated = current.filterNot { it == name }
+        val effectiveRoster = if (updated.isEmpty()) listOf("方塊玩家") else updated
+        val newActive = if (_settings.value.playerName == name) {
+            effectiveRoster.first()
+        } else {
+            _settings.value.playerName
+        }
+        _settings.update { it.copy(playerRoster = effectiveRoster, playerName = newActive) }
+        _playerRosterNotice.value = CustomMusicNotice(
+            resId = R.string.roster_notice_removed,
+            args = listOf(name),
+            isError = false,
+        )
+        viewModelScope.launch {
+            preferences.setPlayerRoster(updated)
+            preferences.setPlayerName(newActive)
+            val updatedSaves = saveStore.clearForPlayer(name)
+            _savedGamesByPlayer.value = updatedSaves
+        }
+    }
+
+    fun resetPlayerRoster() {
+        val defaultList = listOf("方塊玩家")
+        activeSessionPlayerName = "方塊玩家"
+        _settings.update { it.copy(playerRoster = defaultList, playerName = "方塊玩家") }
+        _playerRosterNotice.value = CustomMusicNotice(
+            resId = R.string.roster_notice_reset,
+            isError = false,
+        )
+        viewModelScope.launch {
+            preferences.setPlayerRoster(emptyList())
+            preferences.setPlayerName("方塊玩家")
+            val updatedSaves = saveStore.retainOnly(defaultList)
+            _savedGamesByPlayer.value = updatedSaves
         }
     }
 
@@ -464,7 +655,10 @@ class GameViewModel(
             persistCurrentState()
             pushSnapshotAndAudio()
         } else {
-            if (current.phase == GamePhase.PAUSED || current.phase == GamePhase.STAGE_CLEAR) {
+            if (current.phase == GamePhase.PAUSED ||
+                current.phase == GamePhase.STAGE_CLEAR ||
+                current.phase == GamePhase.MILESTONE_SCORE
+            ) {
                 persistCurrentState()
             }
             audioEngine.setMusicPlaying(false)
@@ -563,6 +757,12 @@ class GameViewModel(
                 }
                 persistCurrentState()
             }
+            is GameEvent.MilestoneReached -> {
+                viewModelScope.launch {
+                    preferences.saveBestStats(engine.snapshot().score, engine.snapshot().level)
+                }
+                persistCurrentState()
+            }
             is GameEvent.LevelUp -> {
                 viewModelScope.launch {
                     preferences.saveBestStats(engine.snapshot().score, event.level)
@@ -570,14 +770,15 @@ class GameViewModel(
             }
             GameEvent.GameOver, GameEvent.Victory -> {
                 val snap = engine.snapshot()
+                val sessionPlayer = activeSessionPlayerName
                 viewModelScope.launch {
                     preferences.saveBestStats(snap.score, snap.level)
-                    saveStore.clear()
+                    val updated = saveStore.clearForPlayer(sessionPlayer)
+                    _savedGamesByPlayer.value = updated
                 }
-                _savedGame.value = null
                 if (!lastSubmittedGame) {
                     lastSubmittedGame = true
-                    saveCompletedRun(snap)
+                    saveCompletedRun(snap, sessionPlayer)
                 }
             }
             else -> Unit
@@ -586,17 +787,19 @@ class GameViewModel(
 
     private fun persistCurrentState() {
         val state = engine.exportSaveState() ?: return
-        _savedGame.value = state
+        val sessionPlayer = saveStore.playerKey(activeSessionPlayerName)
+        _savedGamesByPlayer.update { current -> current + (sessionPlayer to state) }
         viewModelScope.launch {
-            saveStore.save(state)
+            val updated = saveStore.saveForPlayer(sessionPlayer, state)
+            _savedGamesByPlayer.value = updated
         }
     }
 
-    private fun saveCompletedRun(snap: GameSnapshot) {
+    private fun saveCompletedRun(snap: GameSnapshot, playerName: String) {
         _saveStatus.update { ScoreSaveStatus(isSaving = true) }
         viewModelScope.launch {
             val result = repository.submitRun(
-                rawDisplayName = _settings.value.playerName,
+                rawDisplayName = playerName,
                 score = snap.score,
                 level = snap.level,
                 lines = snap.lines,

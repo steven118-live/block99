@@ -147,4 +147,39 @@
     <!-- Language Selector -->
     <string name="language_label">표시 언어</string>
     <string name="language_follow_system">시스템</string>
+
+    <!-- Milestone Popup Toggle & Overlay -->
+    <string name="milestone_toggle_title">클리어／1000줄 점수 화면</string>
+    <string name="milestone_toggle_on">켜짐</string>
+    <string name="milestone_toggle_desc">클리어 및 1000줄마다 일시정지 후 계속 버튼 대기</string>
+    <string name="milestone_clear_title">누적 %1$d줄 달성!</string>
+    <string name="milestone_clear_subtitle">총 %1$d줄 달성%2$s · 자동 저장됨</string>
+    <string name="milestone_lines_chip">%1$d줄</string>
+    <string name="btn_continue_game">계속하기</string>
+
+    <!-- Player Dropdown & Roster Editor -->
+    <string name="saved_detected_for_player">\"%1$s\"의 중단 기록</string>
+    <string name="btn_edit_roster">플레이어 편집 (%1$d/%2$d)</string>
+    <string name="roster_editor_title">플레이어 편집 (%1$d/%2$d)</string>
+    <string name="roster_editor_hint">홈 드롭다운에서 빠르게 전환(최대 %1$d명). 진행 기록은 플레이어별로 저장되며 메인 Reset에도 유지됩니다.</string>
+    <string name="roster_input_label">새 닉네임 입력</string>
+    <string name="roster_add_btn">+ 추가</string>
+    <string name="roster_saved_badge">기록있음</string>
+    <string name="roster_active_badge">사용중</string>
+    <string name="roster_empty">등록된 플레이어가 없습니다\n위에서 추가해 주세요</string>
+    <string name="cd_select_player">플레이어 선택</string>
+    <string name="cd_close_roster">편집 닫기</string>
+    <string name="cd_add_player">플레이어 추가</string>
+    <string name="cd_edit_player">%1$s 편집</string>
+    <string name="cd_save_player">닉네임 저장</string>
+    <string name="cd_cancel_edit">편집 취소</string>
+    <string name="cd_remove_player">%1$s 삭제</string>
+    <string name="cd_reset_roster">목록 초기화</string>
+    <string name="roster_notice_empty">닉네임을 입력해 주세요</string>
+    <string name="roster_notice_limit">목록이 가득 찼습니다 (최대 %1$d명)</string>
+    <string name="roster_notice_duplicate">\"%1$s\"은(는) 이미 존재합니다</string>
+    <string name="roster_notice_added">추가됨: %1$s</string>
+    <string name="roster_notice_renamed">이름 변경됨: %1$s</string>
+    <string name="roster_notice_removed">삭제됨: %1$s</string>
+    <string name="roster_notice_reset">플레이어 목록이 초기화되었습니다</string>
 </resources>

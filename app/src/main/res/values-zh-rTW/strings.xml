@@ -147,4 +147,39 @@
     <!-- Language Selector -->
     <string name="language_label">介面語言</string>
     <string name="language_follow_system">跟隨系統</string>
+
+    <!-- Milestone Popup Toggle & Overlay -->
+    <string name="milestone_toggle_title">過關／每千排成績畫面</string>
+    <string name="milestone_toggle_on">已開啟</string>
+    <string name="milestone_toggle_desc">過關及每達 1000 排時暫停，點繼續才繼續遊戲</string>
+    <string name="milestone_clear_title">累積 %1$d 排達成！</string>
+    <string name="milestone_clear_subtitle">已累計 %1$d 排%2$s · 進度已自動存檔</string>
+    <string name="milestone_lines_chip">%1$d排</string>
+    <string name="btn_continue_game">繼續遊戲</string>
+
+    <!-- Player Dropdown & Roster Editor -->
+    <string name="saved_detected_for_player">「%1$s」的前次中斷進度</string>
+    <string name="btn_edit_roster">編修名單（%1$d/%2$d）</string>
+    <string name="roster_editor_title">編修玩家名單 (%1$d/%2$d)</string>
+    <string name="roster_editor_hint">可於首頁下拉快速切換（最多 %1$d 位），每位玩家獨立保存中斷進度；主畫面 Reset 不會清除名單。</string>
+    <string name="roster_input_label">輸入新玩家暱稱</string>
+    <string name="roster_add_btn">+ 新增</string>
+    <string name="roster_saved_badge">有進度</string>
+    <string name="roster_active_badge">使用中</string>
+    <string name="roster_empty">目前尚無玩家名單\n請於上方輸入暱稱後新增</string>
+    <string name="cd_select_player">選擇玩家暱稱</string>
+    <string name="cd_close_roster">關閉玩家名單</string>
+    <string name="cd_add_player">新增玩家</string>
+    <string name="cd_edit_player">編輯 %1$s</string>
+    <string name="cd_save_player">儲存暱稱</string>
+    <string name="cd_cancel_edit">取消編輯</string>
+    <string name="cd_remove_player">刪除 %1$s</string>
+    <string name="cd_reset_roster">重設玩家名單</string>
+    <string name="roster_notice_empty">玩家暱稱不可為空白</string>
+    <string name="roster_notice_limit">玩家名單已達上限（最多 %1$d 位）</string>
+    <string name="roster_notice_duplicate">「%1$s」已在名單中</string>
+    <string name="roster_notice_added">已新增玩家：%1$s</string>
+    <string name="roster_notice_renamed">已更新暱稱為：%1$s</string>
+    <string name="roster_notice_removed">已刪除玩家：%1$s</string>
+    <string name="roster_notice_reset">已重設玩家名單為預設值</string>
 </resources>

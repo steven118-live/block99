@@ -147,4 +147,39 @@
     <!-- Language Selector -->
     <string name="language_label">Language</string>
     <string name="language_follow_system">System</string>
+
+    <!-- Milestone Popup Toggle & Overlay -->
+    <string name="milestone_toggle_title">Stage &amp; 1000L Score Popup</string>
+    <string name="milestone_toggle_on">ON</string>
+    <string name="milestone_toggle_desc">Pause on stage clear &amp; every 1000L until Continue</string>
+    <string name="milestone_clear_title">%1$dL Milestone!</string>
+    <string name="milestone_clear_subtitle">Reached %1$d total lines%2$s · Progress auto-saved</string>
+    <string name="milestone_lines_chip">%1$dL</string>
+    <string name="btn_continue_game">Continue</string>
+
+    <!-- Player Dropdown & Roster Editor -->
+    <string name="saved_detected_for_player">Saved progress for %1$s</string>
+    <string name="btn_edit_roster">Edit Players (%1$d/%2$d)</string>
+    <string name="roster_editor_title">Edit Players (%1$d/%2$d)</string>
+    <string name="roster_editor_hint">Switch players quickly from the Home dropdown (max %1$d). Each keeps separate saved progress; Home Reset keeps this list.</string>
+    <string name="roster_input_label">New nickname</string>
+    <string name="roster_add_btn">+ Add</string>
+    <string name="roster_saved_badge">Saved</string>
+    <string name="roster_active_badge">Active</string>
+    <string name="roster_empty">No players yet.\nAdd a nickname above.</string>
+    <string name="cd_select_player">Select player nickname</string>
+    <string name="cd_close_roster">Close player list</string>
+    <string name="cd_add_player">Add player</string>
+    <string name="cd_edit_player">Edit %1$s</string>
+    <string name="cd_save_player">Save nickname</string>
+    <string name="cd_cancel_edit">Cancel edit</string>
+    <string name="cd_remove_player">Delete %1$s</string>
+    <string name="cd_reset_roster">Reset player list</string>
+    <string name="roster_notice_empty">Nickname cannot be empty.</string>
+    <string name="roster_notice_limit">Player list is full (max %1$d).</string>
+    <string name="roster_notice_duplicate">\"%1$s\" already exists.</string>
+    <string name="roster_notice_added">Added player: %1$s</string>
+    <string name="roster_notice_renamed">Renamed to: %1$s</string>
+    <string name="roster_notice_removed">Removed player: %1$s</string>
+    <string name="roster_notice_reset">Player list reset to default.</string>
 </resources>

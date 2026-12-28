@@ -28,10 +28,14 @@ import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Add
+import androidx.compose.material.icons.filled.ArrowDropDown
 import androidx.compose.material.icons.filled.BookmarkAdded
+import androidx.compose.material.icons.filled.Check
 import androidx.compose.material.icons.filled.Close
 import androidx.compose.material.icons.filled.DeleteOutline
+import androidx.compose.material.icons.filled.Edit
 import androidx.compose.material.icons.filled.EmojiEvents
+import androidx.compose.material.icons.filled.Group
 import androidx.compose.material.icons.filled.KeyboardArrowDown
 import androidx.compose.material.icons.filled.KeyboardArrowUp
 import androidx.compose.material.icons.filled.Language
@@ -51,6 +55,8 @@ import androidx.compose.material.icons.filled.VolumeUp
 import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.CircularProgressIndicator
+import androidx.compose.material3.DropdownMenu
+import androidx.compose.material3.DropdownMenuItem
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.OutlinedButton
@@ -80,6 +86,7 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.example.R
 import com.example.data.LeaderboardEntry
+import com.example.data.MAX_PLAYER_ROSTER_SIZE
 import com.example.data.MAX_PLAYLIST_SIZE
 import com.example.data.PlaylistTrack
 import com.example.data.UiState
@@ -112,8 +119,11 @@ import com.example.ui.theme.TextWhiteDigit
 @Composable
 fun ReadyOverlay(
     playerName: String,
+    playerRoster: List<String>,
+    savedPlayerNames: Set<String>,
     selectedMode: GameMode,
     selectedStageTarget: Int,
+    milestonePopupEnabled: Boolean,
     bonusModeEnabled: Boolean,
     selectedLevel: Int,
     highestUnlockedLevel: Int,
@@ -125,8 +135,10 @@ fun ReadyOverlay(
     customMusicNotice: CustomMusicNotice?,
     selectedLanguageTag: String,
     onPlayerNameChange: (String) -> Unit,
+    onEditPlayerRoster: () -> Unit,
     onSelectMode: (GameMode) -> Unit,
     onSelectStageTarget: (Int) -> Unit,
+    onToggleMilestonePopup: (Boolean) -> Unit,
     onToggleBonusMode: (Boolean) -> Unit,
     onSelectLevel: (Int) -> Unit,
     onToggleUseCustomPlaylist: (Boolean) -> Unit,
@@ -137,7 +149,6 @@ fun ReadyOverlay(
     onSelectLanguage: (String) -> Unit,
     onOpenLeaderboard: () -> Unit,
 ) {
-    var nameDraft by remember(playerName) { mutableStateOf(playerName) }
     var customTargetDraft by remember {
         mutableStateOf(
             if (selectedStageTarget in STAGE_LINE_PRESETS) "" else selectedStageTarget.toString(),
@@ -145,7 +156,6 @@ fun ReadyOverlay(
     }
     var levelDraft by remember { mutableStateOf(selectedLevel.toString()) }
     var resetNoticeVisible by remember { mutableStateOf(false) }
-    val defaultPlayerName = stringResource(R.string.default_player_name)
 
     OverlayBackdrop {
         NeonModalCard(
@@ -200,10 +210,12 @@ fun ReadyOverlay(
                             modifier = Modifier.size(18.dp),
                         )
                         Text(
-                            text = stringResource(R.string.saved_detected_title),
+                            text = stringResource(R.string.saved_detected_for_player, playerName),
                             color = SuccessGreen,
                             fontWeight = FontWeight.Bold,
                             fontSize = 13.sp,
+                            maxLines = 1,
+                            overflow = TextOverflow.Ellipsis,
                         )
                     }
                     val savedModeLabel = gameModeLabel(savedGame.gameMode)
@@ -373,6 +385,79 @@ fun ReadyOverlay(
 
             Spacer(modifier = Modifier.height(10.dp))
 
+            // Milestone & Stage Clear Score Popup Toggle Card (placed directly above Bonus Mode, default ON)
+            Row(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .clip(RoundedCornerShape(12.dp))
+                    .background(if (milestonePopupEnabled) Color(0xFF0A2E3B) else Color(0xFF0A1D47))
+                    .border(
+                        width = if (milestonePopupEnabled) 1.8.dp else 1.dp,
+                        color = if (milestonePopupEnabled) SuccessGreen else HudBorderCyan.copy(alpha = 0.45f),
+                        shape = RoundedCornerShape(12.dp),
+                    )
+                    .clickable { onToggleMilestonePopup(!milestonePopupEnabled) }
+                    .padding(horizontal = 12.dp, vertical = 8.dp)
+                    .testTag("milestone_popup_toggle"),
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.SpaceBetween,
+            ) {
+                Column(modifier = Modifier.weight(1f)) {
+                    Row(
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.spacedBy(6.dp),
+                    ) {
+                        Icon(
+                            imageVector = Icons.Filled.EmojiEvents,
+                            contentDescription = null,
+                            tint = if (milestonePopupEnabled) SuccessGreen else TextMutedBlue,
+                            modifier = Modifier.size(16.dp),
+                        )
+                        Text(
+                            text = stringResource(R.string.milestone_toggle_title),
+                            color = if (milestonePopupEnabled) SuccessGreen else TextWhiteDigit,
+                            fontWeight = FontWeight.Bold,
+                            fontSize = 13.sp,
+                            maxLines = 1,
+                            overflow = TextOverflow.Ellipsis,
+                            modifier = Modifier.weight(1f, fill = false),
+                        )
+                        if (milestonePopupEnabled) {
+                            Text(
+                                text = stringResource(R.string.milestone_toggle_on),
+                                color = Color(0xFF041D12),
+                                fontSize = 9.sp,
+                                fontWeight = FontWeight.Bold,
+                                modifier = Modifier
+                                    .clip(RoundedCornerShape(6.dp))
+                                    .background(SuccessGreen)
+                                    .padding(horizontal = 5.dp, vertical = 1.dp),
+                            )
+                        }
+                    }
+                    Spacer(modifier = Modifier.height(2.dp))
+                    Text(
+                        text = stringResource(R.string.milestone_toggle_desc),
+                        color = if (milestonePopupEnabled) Color(0xFFB6FFE0) else TextMutedBlue,
+                        fontSize = 10.sp,
+                    )
+                }
+                Spacer(modifier = Modifier.width(8.dp))
+                Switch(
+                    checked = milestonePopupEnabled,
+                    onCheckedChange = onToggleMilestonePopup,
+                    colors = SwitchDefaults.colors(
+                        checkedThumbColor = Color(0xFF041D12),
+                        checkedTrackColor = SuccessGreen,
+                        uncheckedThumbColor = TextMutedBlue,
+                        uncheckedTrackColor = Color(0xFF132A5C),
+                        uncheckedBorderColor = HudBorderCyan.copy(alpha = 0.45f),
+                    ),
+                )
+            }
+
+            Spacer(modifier = Modifier.height(10.dp))
+
             // Bonus Mode Toggle Card (works in both modes)
             Row(
                 modifier = Modifier
@@ -456,31 +541,16 @@ fun ReadyOverlay(
 
             Spacer(modifier = Modifier.height(10.dp))
 
-            // Player Nickname
-            OutlinedTextField(
-                value = nameDraft,
-                onValueChange = {
-                    if (it.length <= 20) {
-                        nameDraft = it
-                        onPlayerNameChange(it)
-                    }
+            // Player Nickname Dropdown + Edit Roster button (add/edit/delete/reset live ONLY inside the editor)
+            PlayerDropdownCard(
+                currentPlayerName = playerName,
+                playerRoster = playerRoster,
+                savedPlayerNames = savedPlayerNames,
+                onSelectPlayer = {
+                    resetNoticeVisible = false
+                    onPlayerNameChange(it)
                 },
-                label = { Text(stringResource(R.string.player_name_label), color = TextCyanLabel, fontSize = 11.sp) },
-                leadingIcon = {
-                    Icon(Icons.Filled.Person, contentDescription = null, tint = TextCyanLabel, modifier = Modifier.size(18.dp))
-                },
-                singleLine = true,
-                colors = OutlinedTextFieldDefaults.colors(
-                    focusedBorderColor = HudBorderBright,
-                    unfocusedBorderColor = HudBorderCyan.copy(alpha = 0.65f),
-                    focusedTextColor = TextWhiteDigit,
-                    unfocusedTextColor = TextWhiteDigit,
-                    cursorColor = HudBorderBright,
-                ),
-                shape = RoundedCornerShape(10.dp),
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .testTag("player_name_input"),
+                onEditRoster = onEditPlayerRoster,
             )
 
             Spacer(modifier = Modifier.height(10.dp))
@@ -561,7 +631,6 @@ fun ReadyOverlay(
                     icon = if (savedGame != null) Icons.Filled.Refresh else Icons.Filled.PlayArrow,
                     onClick = {
                         resetNoticeVisible = false
-                        onPlayerNameChange(nameDraft)
                         customTargetDraft.toIntOrNull()?.let { parsed ->
                             if (parsed in MIN_STAGE_TARGET_LINES..MAX_STAGE_TARGET_LINES) {
                                 onSelectStageTarget(parsed)
@@ -580,7 +649,6 @@ fun ReadyOverlay(
                 )
                 OutlinedButton(
                     onClick = {
-                        nameDraft = defaultPlayerName
                         customTargetDraft = ""
                         levelDraft = "1"
                         resetNoticeVisible = true
@@ -707,6 +775,84 @@ fun StageClearOverlay(
                 modifier = Modifier
                     .fillMaxWidth()
                     .height(48.dp),
+            ) {
+                Text(stringResource(R.string.btn_save_and_home), color = TextMutedBlue, fontWeight = FontWeight.Bold)
+            }
+        }
+    }
+}
+
+@Composable
+fun MilestoneScoreOverlay(
+    snapshot: GameSnapshot,
+    onContinue: () -> Unit,
+    onReturnToTitle: () -> Unit,
+) {
+    OverlayBackdrop {
+        NeonModalCard(modifier = Modifier.testTag("milestone_score_overlay")) {
+            Icon(
+                imageVector = Icons.Filled.EmojiEvents,
+                contentDescription = null,
+                tint = GoldRank,
+                modifier = Modifier.size(46.dp),
+            )
+            Spacer(modifier = Modifier.height(4.dp))
+            Text(
+                text = stringResource(R.string.milestone_clear_title, snapshot.milestoneLines),
+                color = GoldRank,
+                fontFamily = OrbitronFontFamily,
+                fontWeight = FontWeight.Bold,
+                fontSize = 22.sp,
+                letterSpacing = 1.2.sp,
+                textAlign = TextAlign.Center,
+            )
+            Spacer(modifier = Modifier.height(6.dp))
+            val bonusLabel = if (snapshot.bonusMode) stringResource(R.string.bonus_parens) else ""
+            Text(
+                text = stringResource(R.string.milestone_clear_subtitle, snapshot.milestoneLines, bonusLabel),
+                color = SuccessGreen,
+                fontSize = 13.sp,
+                fontWeight = FontWeight.Bold,
+                textAlign = TextAlign.Center,
+            )
+            Spacer(modifier = Modifier.height(14.dp))
+            Row(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .clip(RoundedCornerShape(12.dp))
+                    .background(Color(0xFF0A1D47))
+                    .border(1.dp, GoldRank.copy(alpha = 0.5f), RoundedCornerShape(12.dp))
+                    .padding(vertical = 10.dp),
+                horizontalArrangement = Arrangement.SpaceEvenly,
+            ) {
+                StatChip("SCORE", snapshot.score.toString(), TextCyanLabel)
+                StatChip("LEVEL", "${snapshot.level}/$MAX_LEVEL", GoldRank)
+                StatChip("LINES", stringResource(R.string.milestone_lines_chip, snapshot.lines), SuccessGreen)
+            }
+            Spacer(modifier = Modifier.height(8.dp))
+            Text(
+                text = stringResource(R.string.max_combo_label, snapshot.maxCombo),
+                color = TextMutedBlue,
+                fontSize = 12.sp,
+            )
+            Spacer(modifier = Modifier.height(16.dp))
+            NeonPrimaryButton(
+                text = stringResource(R.string.btn_continue_game),
+                icon = Icons.Filled.PlayArrow,
+                onClick = onContinue,
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .testTag("continue_milestone_button"),
+            )
+            Spacer(modifier = Modifier.height(10.dp))
+            OutlinedButton(
+                onClick = onReturnToTitle,
+                shape = RoundedCornerShape(12.dp),
+                border = BorderStroke(1.2.dp, TextMutedBlue.copy(alpha = 0.55f)),
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .height(48.dp)
+                    .testTag("milestone_save_home_button"),
             ) {
                 Text(stringResource(R.string.btn_save_and_home), color = TextMutedBlue, fontWeight = FontWeight.Bold)
             }
@@ -1733,6 +1879,544 @@ private fun LanguageSelectorCard(
                     }
                 }
             }
+        }
+    }
+}
+
+@Composable
+private fun PlayerDropdownCard(
+    currentPlayerName: String,
+    playerRoster: List<String>,
+    savedPlayerNames: Set<String>,
+    onSelectPlayer: (String) -> Unit,
+    onEditRoster: () -> Unit,
+) {
+    var expanded by remember { mutableStateOf(false) }
+    val normalizedRoster = remember(playerRoster, currentPlayerName) {
+        if (currentPlayerName.isNotBlank() && currentPlayerName !in playerRoster) {
+            listOf(currentPlayerName) + playerRoster
+        } else {
+            playerRoster
+        }
+    }
+    val hasCurrentSave = currentPlayerName.trim() in savedPlayerNames
+
+    Column(
+        modifier = Modifier
+            .fillMaxWidth()
+            .clip(RoundedCornerShape(12.dp))
+            .background(Color(0xFF0A1D47))
+            .border(1.dp, HudBorderCyan.copy(alpha = 0.55f), RoundedCornerShape(12.dp))
+            .padding(horizontal = 12.dp, vertical = 8.dp),
+        verticalArrangement = Arrangement.spacedBy(6.dp),
+    ) {
+        Box(modifier = Modifier.fillMaxWidth()) {
+            Row(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .height(48.dp)
+                    .clip(RoundedCornerShape(10.dp))
+                    .background(Color(0xFF102A63))
+                    .border(
+                        width = 1.2.dp,
+                        color = if (expanded) HudBorderBright else HudBorderCyan.copy(alpha = 0.65f),
+                        shape = RoundedCornerShape(10.dp),
+                    )
+                    .clickable { expanded = true }
+                    .padding(horizontal = 12.dp)
+                    .testTag("player_dropdown_trigger"),
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.spacedBy(8.dp),
+            ) {
+                Icon(
+                    imageVector = Icons.Filled.Person,
+                    contentDescription = stringResource(R.string.cd_select_player),
+                    tint = TextCyanLabel,
+                    modifier = Modifier.size(19.dp),
+                )
+                Column(modifier = Modifier.weight(1f)) {
+                    Text(
+                        text = stringResource(R.string.player_name_label),
+                        color = TextCyanLabel,
+                        fontSize = 9.sp,
+                        lineHeight = 10.sp,
+                    )
+                    Text(
+                        text = currentPlayerName,
+                        color = TextWhiteDigit,
+                        fontWeight = FontWeight.Bold,
+                        fontSize = 14.sp,
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis,
+                    )
+                }
+                if (hasCurrentSave) {
+                    Text(
+                        text = stringResource(R.string.roster_saved_badge),
+                        color = Color(0xFF041D12),
+                        fontSize = 9.sp,
+                        fontWeight = FontWeight.Bold,
+                        modifier = Modifier
+                            .clip(RoundedCornerShape(6.dp))
+                            .background(SuccessGreen)
+                            .padding(horizontal = 6.dp, vertical = 2.dp),
+                    )
+                }
+                Icon(
+                    imageVector = Icons.Filled.ArrowDropDown,
+                    contentDescription = null,
+                    tint = TextCyanLabel,
+                    modifier = Modifier.size(22.dp),
+                )
+            }
+
+            DropdownMenu(
+                expanded = expanded,
+                onDismissRequest = { expanded = false },
+                modifier = Modifier
+                    .background(Color(0xFF0C2150))
+                    .border(1.dp, HudBorderCyan, RoundedCornerShape(10.dp)),
+            ) {
+                normalizedRoster.forEachIndexed { idx, name ->
+                    val isSelected = name == currentPlayerName
+                    val hasSave = name.trim() in savedPlayerNames
+                    DropdownMenuItem(
+                        text = {
+                            Row(
+                                verticalAlignment = Alignment.CenterVertically,
+                                horizontalArrangement = Arrangement.spacedBy(8.dp),
+                                modifier = Modifier.fillMaxWidth(),
+                            ) {
+                                Text(
+                                    text = name,
+                                    color = if (isSelected) GoldRank else TextWhiteDigit,
+                                    fontWeight = if (isSelected) FontWeight.Bold else FontWeight.Medium,
+                                    fontSize = 13.sp,
+                                    maxLines = 1,
+                                    overflow = TextOverflow.Ellipsis,
+                                    modifier = Modifier.weight(1f, fill = false),
+                                )
+                                if (hasSave) {
+                                    Text(
+                                        text = stringResource(R.string.roster_saved_badge),
+                                        color = Color(0xFF041D12),
+                                        fontSize = 9.sp,
+                                        fontWeight = FontWeight.Bold,
+                                        modifier = Modifier
+                                            .clip(RoundedCornerShape(5.dp))
+                                            .background(SuccessGreen)
+                                            .padding(horizontal = 5.dp, vertical = 1.dp),
+                                    )
+                                }
+                            }
+                        },
+                        leadingIcon = {
+                            Icon(
+                                imageVector = if (isSelected) Icons.Filled.Check else Icons.Filled.Person,
+                                contentDescription = null,
+                                tint = if (isSelected) GoldRank else TextMutedBlue,
+                                modifier = Modifier.size(18.dp),
+                            )
+                        },
+                        onClick = {
+                            expanded = false
+                            onSelectPlayer(name)
+                        },
+                        modifier = Modifier.testTag("player_dropdown_item_$idx"),
+                    )
+                }
+            }
+        }
+
+        OutlinedButton(
+            onClick = onEditRoster,
+            shape = RoundedCornerShape(10.dp),
+            border = BorderStroke(1.2.dp, HudBorderCyan.copy(alpha = 0.85f)),
+            contentPadding = PaddingValues(horizontal = 12.dp),
+            modifier = Modifier
+                .fillMaxWidth()
+                .height(48.dp)
+                .testTag("edit_player_roster_button"),
+        ) {
+            Icon(Icons.Filled.Group, contentDescription = null, tint = TextCyanLabel, modifier = Modifier.size(18.dp))
+            Spacer(modifier = Modifier.width(6.dp))
+            Text(
+                text = stringResource(R.string.btn_edit_roster, playerRoster.size, MAX_PLAYER_ROSTER_SIZE),
+                color = TextCyanLabel,
+                fontWeight = FontWeight.Bold,
+                fontSize = 12.sp,
+                maxLines = 1,
+            )
+        }
+    }
+}
+
+/**
+ * Dedicated Player Roster Editor modal.
+ * Add / Edit (rename) / Delete / Reset controls appear ONLY here, mirroring PlaylistEditorOverlay.
+ * Home Reset preserves this list.
+ */
+@Composable
+fun PlayerRosterEditorOverlay(
+    currentPlayerName: String,
+    roster: List<String>,
+    savedPlayerNames: Set<String>,
+    notice: CustomMusicNotice?,
+    onSelectPlayer: (String) -> Unit,
+    onAddPlayer: (String) -> Unit,
+    onRenamePlayer: (String, String) -> Unit,
+    onRemovePlayer: (String) -> Unit,
+    onResetRoster: () -> Unit,
+    onDismiss: () -> Unit,
+) {
+    BackHandler(onBack = onDismiss)
+    var newPlayerDraft by remember { mutableStateOf("") }
+    var editingName by remember { mutableStateOf<String?>(null) }
+    var editDraft by remember { mutableStateOf("") }
+    val isFull = roster.size >= MAX_PLAYER_ROSTER_SIZE
+
+    OverlayBackdrop {
+        NeonModalCard(modifier = Modifier.testTag("player_roster_editor_overlay")) {
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.SpaceBetween,
+                verticalAlignment = Alignment.CenterVertically,
+            ) {
+                Row(
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(8.dp),
+                ) {
+                    Icon(Icons.Filled.Group, contentDescription = null, tint = GoldRank, modifier = Modifier.size(22.dp))
+                    Text(
+                        text = stringResource(R.string.roster_editor_title, roster.size, MAX_PLAYER_ROSTER_SIZE),
+                        color = TextWhiteDigit,
+                        fontFamily = ChakraPetchFontFamily,
+                        fontWeight = FontWeight.Bold,
+                        fontSize = 18.sp,
+                    )
+                }
+                IconButton(
+                    onClick = onDismiss,
+                    modifier = Modifier.testTag("close_roster_editor_button"),
+                ) {
+                    Icon(Icons.Filled.Close, contentDescription = stringResource(R.string.cd_close_roster), tint = TextCyanLabel)
+                }
+            }
+            Text(
+                text = stringResource(R.string.roster_editor_hint, MAX_PLAYER_ROSTER_SIZE),
+                color = TextMutedBlue,
+                fontSize = 11.sp,
+                modifier = Modifier.fillMaxWidth(),
+            )
+
+            Spacer(modifier = Modifier.height(10.dp))
+
+            OutlinedTextField(
+                value = newPlayerDraft,
+                onValueChange = { if (it.length <= 20) newPlayerDraft = it },
+                label = { Text(stringResource(R.string.roster_input_label), color = TextMutedBlue, fontSize = 11.sp) },
+                leadingIcon = {
+                    Icon(Icons.Filled.Person, contentDescription = null, tint = TextCyanLabel, modifier = Modifier.size(18.dp))
+                },
+                singleLine = true,
+                colors = OutlinedTextFieldDefaults.colors(
+                    focusedBorderColor = HudBorderBright,
+                    unfocusedBorderColor = HudBorderCyan.copy(alpha = 0.55f),
+                    focusedTextColor = TextWhiteDigit,
+                    unfocusedTextColor = TextWhiteDigit,
+                    cursorColor = HudBorderBright,
+                ),
+                shape = RoundedCornerShape(10.dp),
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .testTag("roster_new_player_input"),
+            )
+
+            Spacer(modifier = Modifier.height(8.dp))
+
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.spacedBy(8.dp),
+            ) {
+                OutlinedButton(
+                    onClick = {
+                        onAddPlayer(newPlayerDraft)
+                        if (newPlayerDraft.trim().isNotEmpty() && !isFull && newPlayerDraft.trim() !in roster) {
+                            newPlayerDraft = ""
+                        }
+                    },
+                    enabled = !isFull,
+                    shape = RoundedCornerShape(10.dp),
+                    border = BorderStroke(
+                        1.4.dp,
+                        if (!isFull) HudBorderCyan else TextMutedBlue.copy(alpha = 0.35f),
+                    ),
+                    contentPadding = PaddingValues(horizontal = 10.dp),
+                    modifier = Modifier
+                        .weight(1f)
+                        .height(48.dp)
+                        .testTag("roster_add_player_button"),
+                ) {
+                    Icon(
+                        imageVector = Icons.Filled.Add,
+                        contentDescription = stringResource(R.string.cd_add_player),
+                        tint = if (!isFull) TextCyanLabel else TextMutedBlue.copy(alpha = 0.4f),
+                        modifier = Modifier.size(18.dp),
+                    )
+                    Spacer(modifier = Modifier.width(4.dp))
+                    Text(
+                        text = stringResource(R.string.roster_add_btn),
+                        color = if (!isFull) TextCyanLabel else TextMutedBlue.copy(alpha = 0.4f),
+                        fontWeight = FontWeight.Bold,
+                        fontSize = 12.sp,
+                        maxLines = 1,
+                    )
+                }
+                OutlinedButton(
+                    onClick = {
+                        editingName = null
+                        editDraft = ""
+                        onResetRoster()
+                    },
+                    shape = RoundedCornerShape(10.dp),
+                    border = BorderStroke(1.4.dp, ErrorCoral.copy(alpha = 0.85f)),
+                    colors = ButtonDefaults.outlinedButtonColors(
+                        containerColor = Color(0xFF2B1020),
+                        contentColor = ErrorCoral,
+                    ),
+                    contentPadding = PaddingValues(horizontal = 12.dp),
+                    modifier = Modifier
+                        .height(48.dp)
+                        .testTag("roster_reset_button"),
+                ) {
+                    Icon(
+                        imageVector = Icons.Filled.RestartAlt,
+                        contentDescription = stringResource(R.string.cd_reset_roster),
+                        tint = ErrorCoral,
+                        modifier = Modifier.size(17.dp),
+                    )
+                    Spacer(modifier = Modifier.width(3.dp))
+                    Text(
+                        text = stringResource(R.string.btn_reset),
+                        color = ErrorCoral,
+                        fontWeight = FontWeight.Bold,
+                        fontSize = 12.sp,
+                        maxLines = 1,
+                    )
+                }
+            }
+
+            if (notice != null) {
+                Spacer(modifier = Modifier.height(6.dp))
+                Text(
+                    text = formatMusicNotice(notice),
+                    color = if (notice.isError) ErrorCoral else SuccessGreen,
+                    fontSize = 11.sp,
+                    modifier = Modifier.fillMaxWidth(),
+                    maxLines = 2,
+                    overflow = TextOverflow.Ellipsis,
+                )
+            }
+
+            Spacer(modifier = Modifier.height(10.dp))
+
+            if (roster.isEmpty()) {
+                Box(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .height(120.dp)
+                        .clip(RoundedCornerShape(12.dp))
+                        .background(Color(0xFF0A1D47))
+                        .border(1.dp, HudBorderCyan.copy(alpha = 0.3f), RoundedCornerShape(12.dp)),
+                    contentAlignment = Alignment.Center,
+                ) {
+                    Text(
+                        text = stringResource(R.string.roster_empty),
+                        color = TextMutedBlue,
+                        textAlign = TextAlign.Center,
+                        fontSize = 12.sp,
+                    )
+                }
+            } else {
+                LazyColumn(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .heightIn(max = 260.dp),
+                    verticalArrangement = Arrangement.spacedBy(6.dp),
+                ) {
+                    itemsIndexed(roster, key = { _, name -> name }) { idx, name ->
+                        val isEditingThis = editingName == name
+                        val isActive = name == currentPlayerName
+                        val hasSave = name.trim() in savedPlayerNames
+                        Row(
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .clip(RoundedCornerShape(10.dp))
+                                .background(if (isActive) Color(0xFF1E3E82) else Color(0xFF0A1D47))
+                                .border(
+                                    width = if (isActive) 1.5.dp else 1.dp,
+                                    color = if (isActive) GoldRank else HudBorderCyan.copy(alpha = 0.35f),
+                                    shape = RoundedCornerShape(10.dp),
+                                )
+                                .padding(start = 10.dp, end = 4.dp, top = 4.dp, bottom = 4.dp),
+                            verticalAlignment = Alignment.CenterVertically,
+                            horizontalArrangement = Arrangement.spacedBy(6.dp),
+                        ) {
+                            if (isEditingThis) {
+                                OutlinedTextField(
+                                    value = editDraft,
+                                    onValueChange = { if (it.length <= 20) editDraft = it },
+                                    singleLine = true,
+                                    colors = OutlinedTextFieldDefaults.colors(
+                                        focusedBorderColor = GoldRank,
+                                        unfocusedBorderColor = HudBorderCyan.copy(alpha = 0.6f),
+                                        focusedTextColor = TextWhiteDigit,
+                                        unfocusedTextColor = TextWhiteDigit,
+                                        cursorColor = GoldRank,
+                                    ),
+                                    shape = RoundedCornerShape(8.dp),
+                                    modifier = Modifier
+                                        .weight(1f)
+                                        .testTag("roster_edit_input_$idx"),
+                                )
+                                Box(
+                                    modifier = Modifier
+                                        .minimumInteractiveComponentSize()
+                                        .size(32.dp)
+                                        .clip(CircleShape)
+                                        .clickable {
+                                            onRenamePlayer(name, editDraft)
+                                            editingName = null
+                                            editDraft = ""
+                                        }
+                                        .testTag("roster_save_edit_$idx"),
+                                    contentAlignment = Alignment.Center,
+                                ) {
+                                    Icon(
+                                        imageVector = Icons.Filled.Check,
+                                        contentDescription = stringResource(R.string.cd_save_player),
+                                        tint = SuccessGreen,
+                                        modifier = Modifier.size(20.dp),
+                                    )
+                                }
+                                Box(
+                                    modifier = Modifier
+                                        .minimumInteractiveComponentSize()
+                                        .size(32.dp)
+                                        .clip(CircleShape)
+                                        .clickable {
+                                            editingName = null
+                                            editDraft = ""
+                                        }
+                                        .testTag("roster_cancel_edit_$idx"),
+                                    contentAlignment = Alignment.Center,
+                                ) {
+                                    Icon(
+                                        imageVector = Icons.Filled.Close,
+                                        contentDescription = stringResource(R.string.cd_cancel_edit),
+                                        tint = TextMutedBlue,
+                                        modifier = Modifier.size(19.dp),
+                                    )
+                                }
+                            } else {
+                                Row(
+                                    modifier = Modifier
+                                        .weight(1f)
+                                        .clickable { onSelectPlayer(name) }
+                                        .padding(vertical = 8.dp),
+                                    verticalAlignment = Alignment.CenterVertically,
+                                    horizontalArrangement = Arrangement.spacedBy(6.dp),
+                                ) {
+                                    Icon(
+                                        imageVector = Icons.Filled.Person,
+                                        contentDescription = null,
+                                        tint = if (isActive) GoldRank else TextCyanLabel,
+                                        modifier = Modifier.size(18.dp),
+                                    )
+                                    Text(
+                                        text = name,
+                                        color = if (isActive) GoldRank else TextWhiteDigit,
+                                        fontWeight = FontWeight.Bold,
+                                        fontSize = 13.sp,
+                                        maxLines = 1,
+                                        overflow = TextOverflow.Ellipsis,
+                                        modifier = Modifier.weight(1f, fill = false),
+                                    )
+                                    if (isActive) {
+                                        Text(
+                                            text = stringResource(R.string.roster_active_badge),
+                                            color = Color(0xFF1F1600),
+                                            fontSize = 9.sp,
+                                            fontWeight = FontWeight.Bold,
+                                            modifier = Modifier
+                                                .clip(RoundedCornerShape(5.dp))
+                                                .background(GoldRank)
+                                                .padding(horizontal = 5.dp, vertical = 1.dp),
+                                        )
+                                    }
+                                    if (hasSave) {
+                                        Text(
+                                            text = stringResource(R.string.roster_saved_badge),
+                                            color = Color(0xFF041D12),
+                                            fontSize = 9.sp,
+                                            fontWeight = FontWeight.Bold,
+                                            modifier = Modifier
+                                                .clip(RoundedCornerShape(5.dp))
+                                                .background(SuccessGreen)
+                                                .padding(horizontal = 5.dp, vertical = 1.dp),
+                                        )
+                                    }
+                                }
+                                Box(
+                                    modifier = Modifier
+                                        .minimumInteractiveComponentSize()
+                                        .size(32.dp)
+                                        .clip(CircleShape)
+                                        .clickable {
+                                            editingName = name
+                                            editDraft = name
+                                        }
+                                        .testTag("roster_edit_$idx"),
+                                    contentAlignment = Alignment.Center,
+                                ) {
+                                    Icon(
+                                        imageVector = Icons.Filled.Edit,
+                                        contentDescription = stringResource(R.string.cd_edit_player, name),
+                                        tint = TextCyanLabel,
+                                        modifier = Modifier.size(18.dp),
+                                    )
+                                }
+                                Box(
+                                    modifier = Modifier
+                                        .minimumInteractiveComponentSize()
+                                        .size(32.dp)
+                                        .clip(CircleShape)
+                                        .clickable { onRemovePlayer(name) }
+                                        .testTag("roster_remove_$idx"),
+                                    contentAlignment = Alignment.Center,
+                                ) {
+                                    Icon(
+                                        imageVector = Icons.Filled.DeleteOutline,
+                                        contentDescription = stringResource(R.string.cd_remove_player, name),
+                                        tint = ErrorCoral,
+                                        modifier = Modifier.size(19.dp),
+                                    )
+                                }
+                            }
+                        }
+                    }
+                }
+            }
+
+            Spacer(modifier = Modifier.height(12.dp))
+            NeonPrimaryButton(
+                text = stringResource(R.string.btn_done),
+                icon = Icons.Filled.PlayArrow,
+                onClick = onDismiss,
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .testTag("done_roster_editor_button"),
+            )
         }
     }
 }

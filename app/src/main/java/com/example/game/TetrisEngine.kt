@@ -23,6 +23,7 @@ class TetrisEngine(
     private var gameMode: GameMode = GameMode.STAGE
     private var stageTargetLines: Int = 100
     private var bonusMode: Boolean = false
+    private var milestonePopupEnabled: Boolean = true
 
     private var activePiece: ActivePiece? = null
     private var holdPiece: Tetromino? = null
@@ -38,6 +39,8 @@ class TetrisEngine(
     private var streakBaseLines: Int = 0
     private var streakAwardedLines: Int = 0
     private var pendingLineDelta: Int = 0
+    private var lastMilestoneThousand: Int = 0
+    private var activeMilestoneLines: Int = 0
     private var backToBack: Boolean = false
 
     private var dropAccumulatorMs: Long = 0L
@@ -65,11 +68,16 @@ class TetrisEngine(
         if (best > bestScore) bestScore = best
     }
 
+    fun setMilestonePopupEnabled(enabled: Boolean) {
+        milestonePopupEnabled = enabled
+    }
+
     fun startNewGame(
         mode: GameMode = GameMode.STAGE,
         startLevel: Int = 1,
         targetLinesPerStage: Int = 100,
         bonusModeEnabled: Boolean = false,
+        milestonePopup: Boolean = true,
     ) {
         for (r in 0 until BOARD_HEIGHT) {
             board[r].fill(0)
@@ -83,6 +91,7 @@ class TetrisEngine(
         gameMode = mode
         stageTargetLines = targetLinesPerStage.coerceIn(MIN_STAGE_TARGET_LINES, MAX_STAGE_TARGET_LINES)
         bonusMode = bonusModeEnabled
+        milestonePopupEnabled = milestonePopup
         phase = GamePhase.PLAYING
         holdPiece = null
         canHold = true
@@ -95,6 +104,8 @@ class TetrisEngine(
         streakBaseLines = 0
         streakAwardedLines = 0
         pendingLineDelta = 0
+        lastMilestoneThousand = 0
+        activeMilestoneLines = 0
         backToBack = false
         clearingRows = emptyList()
         clearTimerMs = 0L
@@ -148,8 +159,20 @@ class TetrisEngine(
         onEvent(GameEvent.StateChanged)
     }
 
+    fun continueFromMilestone() {
+        if (phase != GamePhase.MILESTONE_SCORE) return
+        activeMilestoneLines = 0
+        phase = GamePhase.PLAYING
+        spawnNextPiece()
+        onEvent(GameEvent.StateChanged)
+    }
+
     fun exportSaveState(): SavedGameState? {
-        if (phase != GamePhase.PLAYING && phase != GamePhase.PAUSED && phase != GamePhase.STAGE_CLEAR) {
+        if (phase != GamePhase.PLAYING &&
+            phase != GamePhase.PAUSED &&
+            phase != GamePhase.STAGE_CLEAR &&
+            phase != GamePhase.MILESTONE_SCORE
+        ) {
             return null
         }
         val boardCopy = Array(BOARD_HEIGHT) { r -> board[r].copyOf() }
@@ -165,6 +188,7 @@ class TetrisEngine(
             maxCombo = maxCombo,
             streakBaseLines = streakBaseLines,
             streakAwardedLines = streakAwardedLines,
+            lastMilestoneThousand = lastMilestoneThousand,
             backToBack = backToBack,
             board = boardCopy,
             activePiece = activePiece,
@@ -208,6 +232,8 @@ class TetrisEngine(
         maxCombo = save.maxCombo.coerceAtLeast(0)
         streakBaseLines = save.streakBaseLines.coerceAtLeast(0)
         streakAwardedLines = save.streakAwardedLines.coerceAtLeast(0)
+        lastMilestoneThousand = save.lastMilestoneThousand.coerceAtLeast(lines / 1000)
+        activeMilestoneLines = 0
         pendingLineDelta = 0
         backToBack = save.backToBack
         holdPiece = save.holdPiece
@@ -226,9 +252,16 @@ class TetrisEngine(
             spawnNextPiece()
         }
 
-        // If player saved right after clearing a stage, show STAGE_CLEAR; otherwise start PLAYING immediately
+        // If player saved right after clearing a stage, show STAGE_CLEAR (or advance immediately if popup is off)
         phase = if (gameMode == GameMode.STAGE && linesInCurrentLevel >= stageTargetLines) {
-            if (level >= MAX_LEVEL) GamePhase.VICTORY else GamePhase.STAGE_CLEAR
+            when {
+                level >= MAX_LEVEL -> GamePhase.VICTORY
+                milestonePopupEnabled -> GamePhase.STAGE_CLEAR
+                else -> {
+                    advanceToNextStageImmediate()
+                    GamePhase.PLAYING
+                }
+            }
         } else {
             GamePhase.PLAYING
         }
@@ -424,6 +457,7 @@ class TetrisEngine(
             maxCombo = maxCombo,
             streakBaseLines = streakBaseLines,
             streakAwardedLines = streakAwardedLines,
+            milestoneLines = activeMilestoneLines,
             clearingRows = clearingRows,
             clearFlashProgress = if (clearingRows.isNotEmpty()) {
                 (clearTimerMs.toFloat() / clearDurationMs).coerceIn(0f, 1f)
@@ -638,19 +672,66 @@ class TetrisEngine(
         lines += creditedLines
         linesInCurrentLevel += creditedLines
 
-        // Only advance stages in STAGE mode when reaching the user's chosen target lines
-        if (gameMode == GameMode.STAGE && linesInCurrentLevel >= stageTargetLines) {
+        val newThousand = lines / 1000
+        val crossedThousand = newThousand > lastMilestoneThousand
+        if (crossedThousand) {
+            lastMilestoneThousand = newThousand
+        }
+
+        val reachedStageClear = gameMode == GameMode.STAGE && linesInCurrentLevel >= stageTargetLines
+        if (reachedStageClear) {
             if (level >= MAX_LEVEL) {
                 addScore(99000L)
                 phase = GamePhase.VICTORY
                 onEvent(GameEvent.Victory)
-            } else {
+            } else if (milestonePopupEnabled) {
                 addScore(1000L * level)
                 levelUpPulse = 1f
                 phase = GamePhase.STAGE_CLEAR
                 onEvent(GameEvent.StageClear(level))
+            } else {
+                addScore(1000L * level)
+                advanceToNextStageImmediate()
             }
+        } else if (crossedThousand && milestonePopupEnabled) {
+            activeMilestoneLines = newThousand * 1000
+            levelUpPulse = 1f
+            phase = GamePhase.MILESTONE_SCORE
+            onEvent(GameEvent.MilestoneReached(activeMilestoneLines))
         }
+    }
+
+    private fun advanceToNextStageImmediate() {
+        for (r in 0 until BOARD_HEIGHT) {
+            board[r].fill(0)
+        }
+        particles.clear()
+        clearingRows = emptyList()
+        clearTimerMs = 0L
+        holdPiece = null
+        canHold = true
+        combo = 0
+        streakBaseLines = 0
+        streakAwardedLines = 0
+        pendingLineDelta = 0
+        backToBack = false
+        level = (level + 1).coerceAtMost(MAX_LEVEL)
+        linesInCurrentLevel = 0
+        levelUpPulse = 1f
+        phase = GamePhase.PLAYING
+        floatingTexts.add(
+            FloatingText(
+                id = nextTextId++,
+                text = "LV $level!",
+                subText = LevelCurve.tierLabel(LevelCurve.musicTier(level)),
+                x = BOARD_WIDTH / 2f,
+                y = BOARD_HEIGHT * 0.35f,
+                life = 1f,
+                colorId = 5,
+                scale = 1.45f,
+            ),
+        )
+        onEvent(GameEvent.LevelUp(level))
     }
 
     private fun spawnNextPiece() {

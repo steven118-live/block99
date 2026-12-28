@@ -349,6 +349,7 @@ class DynamicAudioEngine {
             }
             is GameEvent.LevelUp -> spawnSfx(SfxType.LEVEL_UP)
             is GameEvent.StageClear -> spawnSfx(SfxType.VICTORY)
+            is GameEvent.MilestoneReached -> spawnSfx(SfxType.VICTORY)
             GameEvent.StateChanged -> Unit
             GameEvent.GameOver -> spawnSfx(SfxType.GAME_OVER)
             GameEvent.Victory -> spawnSfx(SfxType.VICTORY)

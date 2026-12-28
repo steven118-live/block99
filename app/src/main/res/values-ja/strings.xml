@@ -147,4 +147,39 @@
     <!-- Language Selector -->
     <string name="language_label">表示言語</string>
     <string name="language_follow_system">システム</string>
+
+    <!-- Milestone Popup Toggle & Overlay -->
+    <string name="milestone_toggle_title">クリア／1000列成績画面</string>
+    <string name="milestone_toggle_on">ON</string>
+    <string name="milestone_toggle_desc">ステージクリア・1000列ごとに一時停止し再開待ち</string>
+    <string name="milestone_clear_title">累計 %1$d 列達成！</string>
+    <string name="milestone_clear_subtitle">累計 %1$d 列到達%2$s · 自動セーブ済み</string>
+    <string name="milestone_lines_chip">%1$d列</string>
+    <string name="btn_continue_game">続ける</string>
+
+    <!-- Player Dropdown & Roster Editor -->
+    <string name="saved_detected_for_player">「%1$s」の中断データ</string>
+    <string name="btn_edit_roster">プレイヤー編集（%1$d/%2$d）</string>
+    <string name="roster_editor_title">プレイヤー編集 (%1$d/%2$d)</string>
+    <string name="roster_editor_hint">ホームのドロップダウンで切替可能（最大 %1$d 人）。中断データは各人別に保存され、Reset でも消えません。</string>
+    <string name="roster_input_label">新しいニックネーム</string>
+    <string name="roster_add_btn">+ 追加</string>
+    <string name="roster_saved_badge">中断あり</string>
+    <string name="roster_active_badge">選択中</string>
+    <string name="roster_empty">プレイヤーがいません\n上から追加してください</string>
+    <string name="cd_select_player">プレイヤーを選択</string>
+    <string name="cd_close_roster">編集を閉じる</string>
+    <string name="cd_add_player">プレイヤーを追加</string>
+    <string name="cd_edit_player">%1$s を編集</string>
+    <string name="cd_save_player">名前を保存</string>
+    <string name="cd_cancel_edit">編集をキャンセル</string>
+    <string name="cd_remove_player">%1$s を削除</string>
+    <string name="cd_reset_roster">リストをリセット</string>
+    <string name="roster_notice_empty">ニックネームを入力してください</string>
+    <string name="roster_notice_limit">上限に達しました（最大 %1$d 人）</string>
+    <string name="roster_notice_duplicate">「%1$s」は既に登録されています</string>
+    <string name="roster_notice_added">追加しました：%1$s</string>
+    <string name="roster_notice_renamed">名前を変更しました：%1$s</string>
+    <string name="roster_notice_removed">削除しました：%1$s</string>
+    <string name="roster_notice_reset">プレイヤーリストを初期化しました</string>
 </resources>

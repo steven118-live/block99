@@ -17,49 +17,125 @@ import org.json.JSONObject
 import java.io.File
 
 /**
- * Atomic JSON file persistence for mid-game save/resume across both STAGE and SINGLE_STAGE modes.
+ * Atomic JSON file persistence for per-player mid-game save/resume across STAGE and SINGLE_STAGE modes.
  */
 class GameSaveStore(context: Context) {
-    private val saveFile = File(context.applicationContext.filesDir, "saved_game_v1.json")
-    private val tempFile = File(context.applicationContext.filesDir, "saved_game_v1.json.tmp")
+    private val mapFile = File(context.applicationContext.filesDir, "saved_games_by_player_v1.json")
+    private val tempFile = File(context.applicationContext.filesDir, "saved_games_by_player_v1.json.tmp")
+    private val legacySaveFile = File(context.applicationContext.filesDir, "saved_game_v1.json")
     private val lock = Any()
 
-    suspend fun save(state: SavedGameState) = withContext(Dispatchers.IO) {
-        val json = encode(state)
-        synchronized(lock) {
-            try {
-                tempFile.writeText(json, Charsets.UTF_8)
-                if (saveFile.exists()) saveFile.delete()
-                if (!tempFile.renameTo(saveFile)) {
-                    saveFile.writeText(json, Charsets.UTF_8)
-                    tempFile.delete()
+    fun playerKey(rawName: String): String = rawName.trim().ifEmpty { "方塊玩家" }
+
+    suspend fun loadAll(legacyOwnerName: String = "方塊玩家"): Map<String, SavedGameState> =
+        withContext(Dispatchers.IO) {
+            synchronized(lock) {
+                migrateLegacyIfNeededLocked(legacyOwnerName)
+                readMapLocked()
+            }
+        }
+
+    suspend fun saveForPlayer(playerName: String, state: SavedGameState): Map<String, SavedGameState> =
+        withContext(Dispatchers.IO) {
+            val key = playerKey(playerName)
+            synchronized(lock) {
+                val map = readMapLocked().toMutableMap()
+                map[key] = state
+                writeMapLocked(map)
+                map.toMap()
+            }
+        }
+
+    suspend fun clearForPlayer(playerName: String): Map<String, SavedGameState> =
+        withContext(Dispatchers.IO) {
+            val key = playerKey(playerName)
+            synchronized(lock) {
+                val map = readMapLocked().toMutableMap()
+                if (map.remove(key) != null) {
+                    writeMapLocked(map)
                 }
-            } catch (_: Throwable) {
+                map.toMap()
+            }
+        }
+
+    suspend fun renamePlayer(oldName: String, newName: String): Map<String, SavedGameState> =
+        withContext(Dispatchers.IO) {
+            val oldKey = playerKey(oldName)
+            val newKey = playerKey(newName)
+            synchronized(lock) {
+                val map = readMapLocked().toMutableMap()
+                if (oldKey != newKey && map.containsKey(oldKey)) {
+                    val moved = map.remove(oldKey)
+                    if (moved != null) {
+                        map[newKey] = moved
+                        writeMapLocked(map)
+                    }
+                }
+                map.toMap()
+            }
+        }
+
+    suspend fun retainOnly(allowedNames: Collection<String>): Map<String, SavedGameState> =
+        withContext(Dispatchers.IO) {
+            val allowedKeys = allowedNames.map { playerKey(it) }.toSet()
+            synchronized(lock) {
+                val map = readMapLocked().toMutableMap()
+                val removed = map.keys.removeAll { it !in allowedKeys }
+                if (removed) {
+                    writeMapLocked(map)
+                }
+                map.toMap()
+            }
+        }
+
+    private fun migrateLegacyIfNeededLocked(legacyOwnerName: String) {
+        if (mapFile.exists() || !legacySaveFile.exists()) return
+        try {
+            val legacyState = decode(JSONObject(legacySaveFile.readText(Charsets.UTF_8)))
+            val migrated = mapOf(playerKey(legacyOwnerName) to legacyState)
+            writeMapLocked(migrated)
+            legacySaveFile.delete()
+        } catch (_: Throwable) {
+            legacySaveFile.delete()
+        }
+    }
+
+    private fun readMapLocked(): Map<String, SavedGameState> {
+        if (!mapFile.exists()) return emptyMap()
+        return try {
+            val root = JSONObject(mapFile.readText(Charsets.UTF_8))
+            val result = linkedMapOf<String, SavedGameState>()
+            val keys = root.keys()
+            while (keys.hasNext()) {
+                val key = keys.next()
+                val obj = root.optJSONObject(key) ?: continue
+                result[key] = decode(obj)
+            }
+            result
+        } catch (_: Throwable) {
+            emptyMap()
+        }
+    }
+
+    private fun writeMapLocked(map: Map<String, SavedGameState>) {
+        val root = JSONObject()
+        map.forEach { (key, state) ->
+            root.put(key, encodeObject(state))
+        }
+        val raw = root.toString()
+        try {
+            tempFile.writeText(raw, Charsets.UTF_8)
+            if (mapFile.exists()) mapFile.delete()
+            if (!tempFile.renameTo(mapFile)) {
+                mapFile.writeText(raw, Charsets.UTF_8)
                 tempFile.delete()
             }
-        }
-    }
-
-    suspend fun load(): SavedGameState? = withContext(Dispatchers.IO) {
-        synchronized(lock) {
-            if (!saveFile.exists()) return@withContext null
-            try {
-                val raw = saveFile.readText(Charsets.UTF_8)
-                decode(raw)
-            } catch (_: Throwable) {
-                null
-            }
-        }
-    }
-
-    suspend fun clear() = withContext(Dispatchers.IO) {
-        synchronized(lock) {
-            saveFile.delete()
+        } catch (_: Throwable) {
             tempFile.delete()
         }
     }
 
-    private fun encode(state: SavedGameState): String {
+    private fun encodeObject(state: SavedGameState): JSONObject {
         val root = JSONObject()
         root.put("gameMode", state.gameMode.name)
         root.put("stageTargetLines", state.stageTargetLines)
@@ -72,6 +148,7 @@ class GameSaveStore(context: Context) {
         root.put("maxCombo", state.maxCombo)
         root.put("streakBaseLines", state.streakBaseLines)
         root.put("streakAwardedLines", state.streakAwardedLines)
+        root.put("lastMilestoneThousand", state.lastMilestoneThousand)
         root.put("backToBack", state.backToBack)
         root.put("canHold", state.canHold)
         root.put("savedAtMillis", state.savedAtMillis)
@@ -103,11 +180,10 @@ class GameSaveStore(context: Context) {
         state.bag.forEach { bagArr.put(it.name) }
         root.put("bag", bagArr)
 
-        return root.toString()
+        return root
     }
 
-    private fun decode(raw: String): SavedGameState {
-        val root = JSONObject(raw)
+    private fun decode(root: JSONObject): SavedGameState {
         val mode = parseMode(root.optString("gameMode"))
         val target = root.optInt("stageTargetLines", 100)
             .coerceIn(MIN_STAGE_TARGET_LINES, MAX_STAGE_TARGET_LINES)
@@ -120,6 +196,7 @@ class GameSaveStore(context: Context) {
         val maxCombo = root.optInt("maxCombo", 0).coerceAtLeast(0)
         val streakBaseLines = root.optInt("streakBaseLines", 0).coerceAtLeast(0)
         val streakAwardedLines = root.optInt("streakAwardedLines", 0).coerceAtLeast(0)
+        val lastMilestoneThousand = root.optInt("lastMilestoneThousand", lines / 1000).coerceAtLeast(0)
         val backToBack = root.optBoolean("backToBack", false)
         val canHold = root.optBoolean("canHold", true)
         val savedAtMillis = root.optLong("savedAtMillis", System.currentTimeMillis())
@@ -173,6 +250,7 @@ class GameSaveStore(context: Context) {
             maxCombo = maxCombo,
             streakBaseLines = streakBaseLines,
             streakAwardedLines = streakAwardedLines,
+            lastMilestoneThousand = lastMilestoneThousand,
             backToBack = backToBack,
             board = board,
             activePiece = activePiece,

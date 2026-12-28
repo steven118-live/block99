@@ -59,8 +59,10 @@ import com.example.ui.game.GameOverOverlay
 import com.example.ui.game.GameViewModel
 import com.example.ui.game.HexTechBackground
 import com.example.ui.game.LeaderboardOverlay
+import com.example.ui.game.MilestoneScoreOverlay
 import com.example.ui.game.MiniPieceCard
 import com.example.ui.game.PauseOverlay
+import com.example.ui.game.PlayerRosterEditorOverlay
 import com.example.ui.game.PlaylistEditorOverlay
 import com.example.ui.game.ReadyOverlay
 import com.example.ui.game.StageClearOverlay
@@ -105,9 +107,11 @@ private fun GameScreen() {
     val settings by vm.settings.collectAsStateWithLifecycle()
     val selectedMode by vm.selectedMode.collectAsStateWithLifecycle()
     val selectedStageTarget by vm.selectedStageTarget.collectAsStateWithLifecycle()
+    val milestonePopupEnabled by vm.milestonePopupEnabled.collectAsStateWithLifecycle()
     val bonusModeEnabled by vm.bonusModeEnabled.collectAsStateWithLifecycle()
     val selectedStartLevel by vm.selectedStartLevel.collectAsStateWithLifecycle()
     val savedGame by vm.savedGame.collectAsStateWithLifecycle()
+    val savedPlayerNames by vm.savedPlayerNames.collectAsStateWithLifecycle()
     val showLeaderboard by vm.showLeaderboard.collectAsStateWithLifecycle()
     val leaderboardState by vm.leaderboardState.collectAsStateWithLifecycle()
     val saveStatus by vm.saveStatus.collectAsStateWithLifecycle()
@@ -115,6 +119,8 @@ private fun GameScreen() {
     val playlist by vm.playlist.collectAsStateWithLifecycle()
     val currentTrackIndex by vm.currentTrackIndex.collectAsStateWithLifecycle()
     val showPlaylistEditor by vm.showPlaylistEditor.collectAsStateWithLifecycle()
+    val showPlayerRosterEditor by vm.showPlayerRosterEditor.collectAsStateWithLifecycle()
+    val playerRosterNotice by vm.playerRosterNotice.collectAsStateWithLifecycle()
 
     // Zero-permission SAF multi-document picker for adding local .mp3 files (max 10)
     val mp3PickerLauncher = rememberLauncherForActivityResult(
@@ -251,6 +257,18 @@ private fun GameScreen() {
             }
 
             when {
+                showPlayerRosterEditor -> PlayerRosterEditorOverlay(
+                    currentPlayerName = settings.playerName,
+                    roster = settings.playerRoster,
+                    savedPlayerNames = savedPlayerNames,
+                    notice = playerRosterNotice,
+                    onSelectPlayer = vm::updatePlayerName,
+                    onAddPlayer = vm::addPlayerToRoster,
+                    onRenamePlayer = vm::renamePlayerInRoster,
+                    onRemovePlayer = vm::removePlayerFromRoster,
+                    onResetRoster = vm::resetPlayerRoster,
+                    onDismiss = vm::closePlayerRosterEditor,
+                )
                 showPlaylistEditor -> PlaylistEditorOverlay(
                     tracks = playlist,
                     currentTrackIndex = currentTrackIndex,
@@ -270,8 +288,11 @@ private fun GameScreen() {
                 )
                 snapshot.phase == GamePhase.READY -> ReadyOverlay(
                     playerName = settings.playerName,
+                    playerRoster = settings.playerRoster,
+                    savedPlayerNames = savedPlayerNames,
                     selectedMode = selectedMode,
                     selectedStageTarget = selectedStageTarget,
+                    milestonePopupEnabled = milestonePopupEnabled,
                     bonusModeEnabled = bonusModeEnabled,
                     selectedLevel = selectedStartLevel,
                     highestUnlockedLevel = vm.highestUnlockedLevel(),
@@ -283,8 +304,10 @@ private fun GameScreen() {
                     customMusicNotice = customMusicNotice,
                     selectedLanguageTag = settings.appLanguageTag,
                     onPlayerNameChange = vm::updatePlayerName,
+                    onEditPlayerRoster = vm::openPlayerRosterEditor,
                     onSelectMode = vm::selectGameMode,
                     onSelectStageTarget = vm::selectStageTargetLines,
+                    onToggleMilestonePopup = vm::setMilestonePopupEnabled,
                     onToggleBonusMode = vm::setBonusModeEnabled,
                     onSelectLevel = vm::selectStartLevel,
                     onToggleUseCustomPlaylist = vm::setUseCustomPlaylist,
@@ -298,6 +321,11 @@ private fun GameScreen() {
                 snapshot.phase == GamePhase.STAGE_CLEAR -> StageClearOverlay(
                     snapshot = snapshot,
                     onNextStage = vm::continueToNextStage,
+                    onReturnToTitle = vm::returnToTitle,
+                )
+                snapshot.phase == GamePhase.MILESTONE_SCORE -> MilestoneScoreOverlay(
+                    snapshot = snapshot,
+                    onContinue = vm::continueFromMilestone,
                     onReturnToTitle = vm::returnToTitle,
                 )
                 snapshot.phase == GamePhase.PAUSED -> PauseOverlay(
