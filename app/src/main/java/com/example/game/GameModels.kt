@@ -55,6 +55,8 @@ data class FloatingText(
 data class SavedGameState(
     val gameMode: GameMode,
     val stageTargetLines: Int,
+    val singleSpeedUpEnabled: Boolean = true,
+    val singleSpeedStepLines: Int = 100,
     val bonusMode: Boolean = false,
     val level: Int,
     val score: Long,
@@ -98,6 +100,8 @@ data class GameSnapshot(
     val phase: GamePhase = GamePhase.READY,
     val gameMode: GameMode = GameMode.STAGE,
     val stageTargetLines: Int = 100,
+    val singleSpeedUpEnabled: Boolean = true,
+    val singleSpeedStepLines: Int = 100,
     val bonusMode: Boolean = false,
     val board: Array<IntArray> = Array(BOARD_HEIGHT) { IntArray(BOARD_WIDTH) },
     val activePiece: ActivePiece? = null,

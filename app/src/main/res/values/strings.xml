@@ -182,4 +182,16 @@
     <string name="roster_notice_renamed">Renamed to: %1$s</string>
     <string name="roster_notice_removed">Removed player: %1$s</string>
     <string name="roster_notice_reset">Player list reset to default.</string>
+
+    <!-- Single Stage Speed Mode -->
+    <string name="single_speed_mode_label">Single Stage Speed Mode</string>
+    <string name="single_speed_on">Speed-Up</string>
+    <string name="single_speed_off">Fixed Speed</string>
+    <string name="single_speed_step_header">Lines per speed-up (Current: %1$dL)</string>
+    <string name="single_speed_custom_label">Custom speed-up lines (1~99999)</string>
+    <string name="single_speed_tag">Speed %1$dL</string>
+    <string name="single_fixed_tag">Fixed</string>
+    <string name="gameover_mode_single_speed">Single Stage (Speed every %1$dL)%2$s</string>
+    <string name="gameover_mode_single_fixed">Single Stage (Fixed Speed)%1$s</string>
+    <string name="roster_default_name_template">Player %1$d</string>
 </resources>

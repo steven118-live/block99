@@ -182,4 +182,16 @@
     <string name="roster_notice_renamed">이름 변경됨: %1$s</string>
     <string name="roster_notice_removed">삭제됨: %1$s</string>
     <string name="roster_notice_reset">플레이어 목록이 초기화되었습니다</string>
+
+    <!-- Single Stage Speed Mode -->
+    <string name="single_speed_mode_label">단일 스테이지 속도 모드</string>
+    <string name="single_speed_on">가속 모드</string>
+    <string name="single_speed_off">고정 속도</string>
+    <string name="single_speed_step_header">가속 조건 줄 수 (현재: %1$d줄)</string>
+    <string name="single_speed_custom_label">직접 입력 (1~99999)</string>
+    <string name="single_speed_tag">가속%1$d줄</string>
+    <string name="single_fixed_tag">고정</string>
+    <string name="gameover_mode_single_speed">단일 스테이지 (%1$d줄마다 가속)%2$s</string>
+    <string name="gameover_mode_single_fixed">단일 스테이지 (고정 속도)%1$s</string>
+    <string name="roster_default_name_template">플레이어 %1$d</string>
 </resources>

@@ -22,6 +22,8 @@ class TetrisEngine(
     private var phase: GamePhase = GamePhase.READY
     private var gameMode: GameMode = GameMode.STAGE
     private var stageTargetLines: Int = 100
+    private var singleSpeedUpEnabled: Boolean = true
+    private var singleSpeedStepLines: Int = 100
     private var bonusMode: Boolean = false
     private var milestonePopupEnabled: Boolean = true
 
@@ -78,6 +80,8 @@ class TetrisEngine(
         targetLinesPerStage: Int = 100,
         bonusModeEnabled: Boolean = false,
         milestonePopup: Boolean = true,
+        singleSpeedUp: Boolean = true,
+        singleSpeedStep: Int = 100,
     ) {
         for (r in 0 until BOARD_HEIGHT) {
             board[r].fill(0)
@@ -90,6 +94,8 @@ class TetrisEngine(
 
         gameMode = mode
         stageTargetLines = targetLinesPerStage.coerceIn(MIN_STAGE_TARGET_LINES, MAX_STAGE_TARGET_LINES)
+        singleSpeedUpEnabled = singleSpeedUp
+        singleSpeedStepLines = singleSpeedStep.coerceIn(MIN_STAGE_TARGET_LINES, MAX_STAGE_TARGET_LINES)
         bonusMode = bonusModeEnabled
         milestonePopupEnabled = milestonePopup
         phase = GamePhase.PLAYING
@@ -179,6 +185,8 @@ class TetrisEngine(
         return SavedGameState(
             gameMode = gameMode,
             stageTargetLines = stageTargetLines,
+            singleSpeedUpEnabled = singleSpeedUpEnabled,
+            singleSpeedStepLines = singleSpeedStepLines,
             bonusMode = bonusMode,
             level = level,
             score = score,
@@ -222,6 +230,8 @@ class TetrisEngine(
 
         gameMode = save.gameMode
         stageTargetLines = save.stageTargetLines.coerceIn(MIN_STAGE_TARGET_LINES, MAX_STAGE_TARGET_LINES)
+        singleSpeedUpEnabled = save.singleSpeedUpEnabled
+        singleSpeedStepLines = save.singleSpeedStepLines.coerceIn(MIN_STAGE_TARGET_LINES, MAX_STAGE_TARGET_LINES)
         bonusMode = save.bonusMode
         level = save.level.coerceIn(1, MAX_LEVEL)
         score = save.score.coerceIn(0L, 99_999_999L)
@@ -440,6 +450,8 @@ class TetrisEngine(
             phase = phase,
             gameMode = gameMode,
             stageTargetLines = stageTargetLines,
+            singleSpeedUpEnabled = singleSpeedUpEnabled,
+            singleSpeedStepLines = singleSpeedStepLines,
             bonusMode = bonusMode,
             board = boardCopy,
             activePiece = piece,
@@ -451,7 +463,11 @@ class TetrisEngine(
             bestScore = bestScore,
             level = level,
             lines = lines,
-            linesForNextLevel = if (gameMode == GameMode.STAGE) stageTargetLines else 0,
+            linesForNextLevel = when {
+                gameMode == GameMode.STAGE -> stageTargetLines
+                singleSpeedUpEnabled -> singleSpeedStepLines
+                else -> 0
+            },
             linesInCurrentLevel = linesInCurrentLevel,
             combo = combo,
             maxCombo = maxCombo,
@@ -693,11 +709,38 @@ class TetrisEngine(
                 addScore(1000L * level)
                 advanceToNextStageImmediate()
             }
-        } else if (crossedThousand && milestonePopupEnabled) {
-            activeMilestoneLines = newThousand * 1000
-            levelUpPulse = 1f
-            phase = GamePhase.MILESTONE_SCORE
-            onEvent(GameEvent.MilestoneReached(activeMilestoneLines))
+        } else {
+            // In SINGLE_STAGE speed-up mode, escalate level every singleSpeedStepLines without clearing/pausing
+            if (gameMode == GameMode.SINGLE_STAGE && singleSpeedUpEnabled && level < MAX_LEVEL) {
+                var leveledUp = false
+                while (linesInCurrentLevel >= singleSpeedStepLines && level < MAX_LEVEL) {
+                    linesInCurrentLevel -= singleSpeedStepLines
+                    level = (level + 1).coerceAtMost(MAX_LEVEL)
+                    leveledUp = true
+                }
+                if (leveledUp) {
+                    levelUpPulse = 1f
+                    floatingTexts.add(
+                        FloatingText(
+                            id = nextTextId++,
+                            text = "SPEED LV $level!",
+                            subText = LevelCurve.tierLabel(LevelCurve.musicTier(level)),
+                            x = BOARD_WIDTH / 2f,
+                            y = BOARD_HEIGHT * 0.35f,
+                            life = 1f,
+                            colorId = 5,
+                            scale = 1.35f,
+                        ),
+                    )
+                    onEvent(GameEvent.LevelUp(level))
+                }
+            }
+            if (crossedThousand && milestonePopupEnabled) {
+                activeMilestoneLines = newThousand * 1000
+                levelUpPulse = 1f
+                phase = GamePhase.MILESTONE_SCORE
+                onEvent(GameEvent.MilestoneReached(activeMilestoneLines))
+            }
         }
     }
 

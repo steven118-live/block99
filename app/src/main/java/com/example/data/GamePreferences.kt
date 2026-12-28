@@ -26,6 +26,8 @@ data class LocalGameSettings(
     val sfxEnabled: Boolean = true,
     val lastGameMode: GameMode = GameMode.STAGE,
     val lastStageTargetLines: Int = 100,
+    val singleSpeedUpEnabled: Boolean = true,
+    val singleSpeedStepLines: Int = 100,
     val bonusModeEnabled: Boolean = false,
     val milestonePopupEnabled: Boolean = true,
     val customMusicName: String = "",
@@ -42,6 +44,8 @@ class GamePreferences(private val context: Context) {
     private val keySfxEnabled = booleanPreferencesKey("sfx_enabled")
     private val keyLastGameMode = stringPreferencesKey("last_game_mode")
     private val keyLastStageTargetLines = intPreferencesKey("last_stage_target_lines")
+    private val keySingleSpeedUpEnabled = booleanPreferencesKey("single_speed_up_enabled")
+    private val keySingleSpeedStepLines = intPreferencesKey("single_speed_step_lines")
     private val keyBonusModeEnabled = booleanPreferencesKey("bonus_mode_enabled")
     private val keyMilestonePopupEnabled = booleanPreferencesKey("milestone_popup_enabled")
     private val keyCustomMusicName = stringPreferencesKey("custom_music_name")
@@ -66,6 +70,9 @@ class GamePreferences(private val context: Context) {
             sfxEnabled = prefs[keySfxEnabled] ?: true,
             lastGameMode = GameMode.entries.firstOrNull { it.name == rawMode } ?: GameMode.STAGE,
             lastStageTargetLines = (prefs[keyLastStageTargetLines] ?: 100)
+                .coerceIn(MIN_STAGE_TARGET_LINES, MAX_STAGE_TARGET_LINES),
+            singleSpeedUpEnabled = prefs[keySingleSpeedUpEnabled] ?: true,
+            singleSpeedStepLines = (prefs[keySingleSpeedStepLines] ?: 100)
                 .coerceIn(MIN_STAGE_TARGET_LINES, MAX_STAGE_TARGET_LINES),
             bonusModeEnabled = prefs[keyBonusModeEnabled] ?: false,
             milestonePopupEnabled = prefs[keyMilestonePopupEnabled] ?: true,
@@ -116,6 +123,13 @@ class GamePreferences(private val context: Context) {
         }
     }
 
+    suspend fun setSingleSpeedConfig(speedUpEnabled: Boolean, stepLines: Int) {
+        context.gamePrefsDataStore.edit { prefs ->
+            prefs[keySingleSpeedUpEnabled] = speedUpEnabled
+            prefs[keySingleSpeedStepLines] = stepLines.coerceIn(MIN_STAGE_TARGET_LINES, MAX_STAGE_TARGET_LINES)
+        }
+    }
+
     suspend fun setMusicEnabled(enabled: Boolean) {
         context.gamePrefsDataStore.edit { prefs ->
             prefs[keyMusicEnabled] = enabled
@@ -158,6 +172,8 @@ class GamePreferences(private val context: Context) {
             prefs[keySfxEnabled] = true
             prefs[keyLastGameMode] = GameMode.STAGE.name
             prefs[keyLastStageTargetLines] = 100
+            prefs[keySingleSpeedUpEnabled] = true
+            prefs[keySingleSpeedStepLines] = 100
             prefs[keyBonusModeEnabled] = false
             prefs[keyMilestonePopupEnabled] = true
             prefs[keyHighestLevel] = 1

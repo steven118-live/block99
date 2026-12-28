@@ -182,4 +182,16 @@
     <string name="roster_notice_renamed">已更新暱稱為：%1$s</string>
     <string name="roster_notice_removed">已刪除玩家：%1$s</string>
     <string name="roster_notice_reset">已重設玩家名單為預設值</string>
+
+    <!-- Single Stage Speed Mode -->
+    <string name="single_speed_mode_label">單一關卡速度模式</string>
+    <string name="single_speed_on">加速模式</string>
+    <string name="single_speed_off">不加速模式</string>
+    <string name="single_speed_step_header">每疊積排數加速條件（目前：%1$d 排）</string>
+    <string name="single_speed_custom_label">自訂加速排數 (1~99999)</string>
+    <string name="single_speed_tag">加速%1$d排</string>
+    <string name="single_fixed_tag">不加速</string>
+    <string name="gameover_mode_single_speed">單一關卡模式（每 %1$d 排加速）%2$s</string>
+    <string name="gameover_mode_single_fixed">單一關卡模式（不加速）%1$s</string>
+    <string name="roster_default_name_template">玩家%1$d</string>
 </resources>

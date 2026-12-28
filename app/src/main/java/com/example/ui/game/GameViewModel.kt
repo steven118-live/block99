@@ -16,6 +16,7 @@ import com.example.data.MAX_PLAYER_ROSTER_SIZE
 import com.example.data.MAX_PLAYLIST_SIZE
 import com.example.data.PlaylistImportError
 import com.example.data.PlaylistTrack
+import com.example.data.SaveSlotKey
 import com.example.data.UiState
 import com.example.game.GameEvent
 import com.example.game.GameMode
@@ -79,6 +80,12 @@ class GameViewModel(
     private val _selectedStageTarget = MutableStateFlow(100)
     val selectedStageTarget: StateFlow<Int> = _selectedStageTarget.asStateFlow()
 
+    private val _singleSpeedUpEnabled = MutableStateFlow(true)
+    val singleSpeedUpEnabled: StateFlow<Boolean> = _singleSpeedUpEnabled.asStateFlow()
+
+    private val _singleSpeedStepLines = MutableStateFlow(100)
+    val singleSpeedStepLines: StateFlow<Int> = _singleSpeedStepLines.asStateFlow()
+
     private val _bonusModeEnabled = MutableStateFlow(false)
     val bonusModeEnabled: StateFlow<Boolean> = _bonusModeEnabled.asStateFlow()
 
@@ -88,11 +95,11 @@ class GameViewModel(
     private val _selectedStartLevel = MutableStateFlow(1)
     val selectedStartLevel: StateFlow<Int> = _selectedStartLevel.asStateFlow()
 
-    private val _savedGamesByPlayer = MutableStateFlow<Map<String, SavedGameState>>(emptyMap())
+    private val _savedGamesBySlot = MutableStateFlow<Map<SaveSlotKey, SavedGameState>>(emptyMap())
 
     val savedGame: StateFlow<SavedGameState?> =
-        combine(_settings, _savedGamesByPlayer) { local, map ->
-            map[saveStore.playerKey(local.playerName)]
+        combine(_settings, _selectedMode, _savedGamesBySlot) { local, mode, map ->
+            map[saveStore.slotKey(local.playerName, mode)]
         }.stateIn(
             scope = viewModelScope,
             started = SharingStarted.Eagerly,
@@ -100,13 +107,13 @@ class GameViewModel(
         )
 
     val savedPlayerNames: StateFlow<Set<String>> =
-        _savedGamesByPlayer
-            .map { it.keys }
-            .stateIn(
-                scope = viewModelScope,
-                started = SharingStarted.Eagerly,
-                initialValue = emptySet(),
-            )
+        combine(_selectedMode, _savedGamesBySlot) { mode, map ->
+            map.keys.filter { it.gameMode == mode }.map { it.playerKey }.toSet()
+        }.stateIn(
+            scope = viewModelScope,
+            started = SharingStarted.Eagerly,
+            initialValue = emptySet(),
+        )
 
     private val _showLeaderboard = MutableStateFlow(false)
     val showLeaderboard: StateFlow<Boolean> = _showLeaderboard.asStateFlow()
@@ -168,6 +175,8 @@ class GameViewModel(
                     initializedModeFromPrefs = true
                     _selectedMode.value = local.lastGameMode
                     _selectedStageTarget.value = local.lastStageTargetLines
+                    _singleSpeedUpEnabled.value = local.singleSpeedUpEnabled
+                    _singleSpeedStepLines.value = local.singleSpeedStepLines
                     _bonusModeEnabled.value = local.bonusModeEnabled
                     _milestonePopupEnabled.value = local.milestonePopupEnabled
                     activeSessionPlayerName = local.playerName
@@ -176,7 +185,7 @@ class GameViewModel(
                     savesLoaded = true
                     saveStore.loadAll(legacyOwnerName = local.playerName)
                     val allowed = (local.playerRoster + local.playerName).toSet()
-                    _savedGamesByPlayer.value = saveStore.retainOnly(allowed)
+                    _savedGamesBySlot.value = saveStore.retainOnly(allowed)
                 }
                 if (!playlistLoaded) {
                     playlistLoaded = true
@@ -223,6 +232,21 @@ class GameViewModel(
         }
     }
 
+    fun setSingleSpeedUpEnabled(enabled: Boolean) {
+        _singleSpeedUpEnabled.value = enabled
+        viewModelScope.launch {
+            preferences.setSingleSpeedConfig(enabled, _singleSpeedStepLines.value)
+        }
+    }
+
+    fun selectSingleSpeedStepLines(step: Int) {
+        val clamped = step.coerceIn(MIN_STAGE_TARGET_LINES, MAX_STAGE_TARGET_LINES)
+        _singleSpeedStepLines.value = clamped
+        viewModelScope.launch {
+            preferences.setSingleSpeedConfig(_singleSpeedUpEnabled.value, clamped)
+        }
+    }
+
     fun setMilestonePopupEnabled(enabled: Boolean) {
         _milestonePopupEnabled.value = enabled
         engine.setMilestonePopupEnabled(enabled)
@@ -240,6 +264,8 @@ class GameViewModel(
         _saveStatus.value = ScoreSaveStatus()
         val mode = _selectedMode.value
         val target = _selectedStageTarget.value.coerceIn(MIN_STAGE_TARGET_LINES, MAX_STAGE_TARGET_LINES)
+        val speedUp = _singleSpeedUpEnabled.value
+        val speedStep = _singleSpeedStepLines.value.coerceIn(MIN_STAGE_TARGET_LINES, MAX_STAGE_TARGET_LINES)
         val bonus = _bonusModeEnabled.value
         val milestonePopup = _milestonePopupEnabled.value
         val level = _selectedStartLevel.value.coerceIn(1, MAX_LEVEL)
@@ -248,9 +274,10 @@ class GameViewModel(
 
         viewModelScope.launch {
             preferences.setGameModeConfig(mode, target, bonus)
+            preferences.setSingleSpeedConfig(speedUp, speedStep)
             preferences.setMilestonePopupEnabled(milestonePopup)
-            val updated = saveStore.clearForPlayer(playerKey)
-            _savedGamesByPlayer.value = updated
+            val updated = saveStore.clearForPlayerAndMode(playerKey, mode)
+            _savedGamesBySlot.value = updated
         }
         engine.startNewGame(
             mode = mode,
@@ -258,6 +285,8 @@ class GameViewModel(
             targetLinesPerStage = target,
             bonusModeEnabled = bonus,
             milestonePopup = milestonePopup,
+            singleSpeedUp = speedUp,
+            singleSpeedStep = speedStep,
         )
         viewModelScope.launch(Dispatchers.IO) {
             audioEngine.restartMusicFromBeginning()
@@ -267,16 +296,19 @@ class GameViewModel(
     }
 
     /**
-     * Clears the current player's interrupted saved game and resets configurable settings back to defaults.
-     * The user's MP3 playlist entries and saved player roster list are BOTH preserved.
+     * Clears the current player's interrupted saved game for the active mode and resets configurable settings.
+     * Other modes' saves, other players' saves, MP3 playlist entries, and the player roster list are preserved.
      */
     fun resetAllProgressAndSettings() {
         lastSubmittedGame = false
         _saveStatus.value = ScoreSaveStatus()
         val currentPlayer = _settings.value.playerName
+        val currentMode = _selectedMode.value
         val nextDefaultPlayer = _settings.value.playerRoster.firstOrNull() ?: "方塊玩家"
         _selectedMode.value = GameMode.STAGE
         _selectedStageTarget.value = 100
+        _singleSpeedUpEnabled.value = true
+        _singleSpeedStepLines.value = 100
         _bonusModeEnabled.value = false
         _milestonePopupEnabled.value = true
         engine.setMilestonePopupEnabled(true)
@@ -289,8 +321,8 @@ class GameViewModel(
             withContext(Dispatchers.IO) {
                 audioEngine.configurePlaylist(files = files, usePlaylist = false, resetToFirst = true)
             }
-            val updated = saveStore.clearForPlayer(currentPlayer)
-            _savedGamesByPlayer.value = updated
+            val updated = saveStore.clearForPlayerAndMode(currentPlayer, currentMode)
+            _savedGamesBySlot.value = updated
             preferences.resetToDefaults()
         }
     }
@@ -463,12 +495,15 @@ class GameViewModel(
 
     fun resumeSavedGame() {
         val currentName = _settings.value.playerName
-        val save = _savedGamesByPlayer.value[saveStore.playerKey(currentName)] ?: return
+        val currentMode = _selectedMode.value
+        val save = _savedGamesBySlot.value[saveStore.slotKey(currentName, currentMode)] ?: return
         lastSubmittedGame = false
         _saveStatus.value = ScoreSaveStatus()
         activeSessionPlayerName = currentName
         _selectedMode.value = save.gameMode
         _selectedStageTarget.value = save.stageTargetLines
+        _singleSpeedUpEnabled.value = save.singleSpeedUpEnabled
+        _singleSpeedStepLines.value = save.singleSpeedStepLines
         _bonusModeEnabled.value = save.bonusMode
         engine.setMilestonePopupEnabled(_milestonePopupEnabled.value)
         engine.restoreFromSave(save)
@@ -523,7 +558,7 @@ class GameViewModel(
             )
             return
         }
-        if (cleaned in current) {
+        if (current.any { it.equals(cleaned, ignoreCase = true) }) {
             _playerRosterNotice.value = CustomMusicNotice(
                 resId = R.string.roster_notice_duplicate,
                 args = listOf(cleaned),
@@ -555,7 +590,7 @@ class GameViewModel(
         }
         if (cleaned == oldName) return
         val current = _settings.value.playerRoster
-        if (cleaned in current) {
+        if (current.any { !it.equals(oldName, ignoreCase = false) && it.equals(cleaned, ignoreCase = true) }) {
             _playerRosterNotice.value = CustomMusicNotice(
                 resId = R.string.roster_notice_duplicate,
                 args = listOf(cleaned),
@@ -578,7 +613,7 @@ class GameViewModel(
             preferences.setPlayerRoster(updated)
             preferences.setPlayerName(newActive)
             val updatedSaves = saveStore.renamePlayer(oldName, cleaned)
-            _savedGamesByPlayer.value = updatedSaves
+            _savedGamesBySlot.value = updatedSaves
         }
     }
 
@@ -600,8 +635,8 @@ class GameViewModel(
         viewModelScope.launch {
             preferences.setPlayerRoster(updated)
             preferences.setPlayerName(newActive)
-            val updatedSaves = saveStore.clearForPlayer(name)
-            _savedGamesByPlayer.value = updatedSaves
+            val updatedSaves = saveStore.clearAllForPlayer(name)
+            _savedGamesBySlot.value = updatedSaves
         }
     }
 
@@ -617,7 +652,7 @@ class GameViewModel(
             preferences.setPlayerRoster(emptyList())
             preferences.setPlayerName("方塊玩家")
             val updatedSaves = saveStore.retainOnly(defaultList)
-            _savedGamesByPlayer.value = updatedSaves
+            _savedGamesBySlot.value = updatedSaves
         }
     }
 
@@ -773,8 +808,8 @@ class GameViewModel(
                 val sessionPlayer = activeSessionPlayerName
                 viewModelScope.launch {
                     preferences.saveBestStats(snap.score, snap.level)
-                    val updated = saveStore.clearForPlayer(sessionPlayer)
-                    _savedGamesByPlayer.value = updated
+                    val updated = saveStore.clearForPlayerAndMode(sessionPlayer, snap.gameMode)
+                    _savedGamesBySlot.value = updated
                 }
                 if (!lastSubmittedGame) {
                     lastSubmittedGame = true
@@ -787,11 +822,11 @@ class GameViewModel(
 
     private fun persistCurrentState() {
         val state = engine.exportSaveState() ?: return
-        val sessionPlayer = saveStore.playerKey(activeSessionPlayerName)
-        _savedGamesByPlayer.update { current -> current + (sessionPlayer to state) }
+        val slot = saveStore.slotKey(activeSessionPlayerName, state.gameMode)
+        _savedGamesBySlot.update { current -> current + (slot to state) }
         viewModelScope.launch {
-            val updated = saveStore.saveForPlayer(sessionPlayer, state)
-            _savedGamesByPlayer.value = updated
+            val updated = saveStore.saveForPlayerAndMode(activeSessionPlayerName, state)
+            _savedGamesBySlot.value = updated
         }
     }
 

@@ -107,6 +107,8 @@ private fun GameScreen() {
     val settings by vm.settings.collectAsStateWithLifecycle()
     val selectedMode by vm.selectedMode.collectAsStateWithLifecycle()
     val selectedStageTarget by vm.selectedStageTarget.collectAsStateWithLifecycle()
+    val singleSpeedUpEnabled by vm.singleSpeedUpEnabled.collectAsStateWithLifecycle()
+    val singleSpeedStepLines by vm.singleSpeedStepLines.collectAsStateWithLifecycle()
     val milestonePopupEnabled by vm.milestonePopupEnabled.collectAsStateWithLifecycle()
     val bonusModeEnabled by vm.bonusModeEnabled.collectAsStateWithLifecycle()
     val selectedStartLevel by vm.selectedStartLevel.collectAsStateWithLifecycle()
@@ -292,6 +294,8 @@ private fun GameScreen() {
                     savedPlayerNames = savedPlayerNames,
                     selectedMode = selectedMode,
                     selectedStageTarget = selectedStageTarget,
+                    singleSpeedUpEnabled = singleSpeedUpEnabled,
+                    singleSpeedStepLines = singleSpeedStepLines,
                     milestonePopupEnabled = milestonePopupEnabled,
                     bonusModeEnabled = bonusModeEnabled,
                     selectedLevel = selectedStartLevel,
@@ -307,6 +311,8 @@ private fun GameScreen() {
                     onEditPlayerRoster = vm::openPlayerRosterEditor,
                     onSelectMode = vm::selectGameMode,
                     onSelectStageTarget = vm::selectStageTargetLines,
+                    onToggleSingleSpeedUp = vm::setSingleSpeedUpEnabled,
+                    onSelectSingleSpeedStep = vm::selectSingleSpeedStepLines,
                     onToggleMilestonePopup = vm::setMilestonePopupEnabled,
                     onToggleBonusMode = vm::setBonusModeEnabled,
                     onSelectLevel = vm::selectStartLevel,

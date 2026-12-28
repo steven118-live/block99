@@ -123,6 +123,8 @@ fun ReadyOverlay(
     savedPlayerNames: Set<String>,
     selectedMode: GameMode,
     selectedStageTarget: Int,
+    singleSpeedUpEnabled: Boolean,
+    singleSpeedStepLines: Int,
     milestonePopupEnabled: Boolean,
     bonusModeEnabled: Boolean,
     selectedLevel: Int,
@@ -138,6 +140,8 @@ fun ReadyOverlay(
     onEditPlayerRoster: () -> Unit,
     onSelectMode: (GameMode) -> Unit,
     onSelectStageTarget: (Int) -> Unit,
+    onToggleSingleSpeedUp: (Boolean) -> Unit,
+    onSelectSingleSpeedStep: (Int) -> Unit,
     onToggleMilestonePopup: (Boolean) -> Unit,
     onToggleBonusMode: (Boolean) -> Unit,
     onSelectLevel: (Int) -> Unit,
@@ -152,6 +156,11 @@ fun ReadyOverlay(
     var customTargetDraft by remember {
         mutableStateOf(
             if (selectedStageTarget in STAGE_LINE_PRESETS) "" else selectedStageTarget.toString(),
+        )
+    }
+    var customSpeedStepDraft by remember {
+        mutableStateOf(
+            if (singleSpeedStepLines in STAGE_LINE_PRESETS) "" else singleSpeedStepLines.toString(),
         )
     }
     var levelDraft by remember { mutableStateOf(selectedLevel.toString()) }
@@ -219,9 +228,18 @@ fun ReadyOverlay(
                         )
                     }
                     val savedModeLabel = gameModeLabel(savedGame.gameMode)
-                    val bonusTag = if (savedGame.bonusMode) stringResource(R.string.bonus_dot_tag) else ""
-                    val progressText = if (savedGame.gameMode == GameMode.STAGE) {
-                        stringResource(
+                    val speedTag = if (savedGame.gameMode == GameMode.SINGLE_STAGE) {
+                        " · " + if (savedGame.singleSpeedUpEnabled) {
+                            stringResource(R.string.single_speed_tag, savedGame.singleSpeedStepLines)
+                        } else {
+                            stringResource(R.string.single_fixed_tag)
+                        }
+                    } else {
+                        ""
+                    }
+                    val bonusTag = speedTag + if (savedGame.bonusMode) stringResource(R.string.bonus_dot_tag) else ""
+                    val progressText = when {
+                        savedGame.gameMode == GameMode.STAGE -> stringResource(
                             R.string.saved_progress_stage,
                             savedModeLabel,
                             bonusTag,
@@ -230,8 +248,16 @@ fun ReadyOverlay(
                             savedGame.stageTargetLines,
                             savedGame.score,
                         )
-                    } else {
-                        stringResource(
+                        savedGame.singleSpeedUpEnabled -> stringResource(
+                            R.string.saved_progress_stage,
+                            savedModeLabel,
+                            bonusTag,
+                            savedGame.level,
+                            savedGame.linesInCurrentLevel,
+                            savedGame.singleSpeedStepLines,
+                            savedGame.score,
+                        )
+                        else -> stringResource(
                             R.string.saved_progress_single,
                             savedModeLabel,
                             bonusTag,
@@ -381,6 +407,121 @@ fun ReadyOverlay(
                         .fillMaxWidth()
                         .testTag("custom_target_input"),
                 )
+            } else {
+                Spacer(modifier = Modifier.height(10.dp))
+                Text(
+                    text = stringResource(R.string.single_speed_mode_label),
+                    color = TextCyanLabel,
+                    fontSize = 11.sp,
+                    modifier = Modifier.fillMaxWidth(),
+                )
+                Spacer(modifier = Modifier.height(4.dp))
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.spacedBy(6.dp),
+                ) {
+                    val speedOptions = listOf(
+                        true to stringResource(R.string.single_speed_on),
+                        false to stringResource(R.string.single_speed_off),
+                    )
+                    speedOptions.forEach { (isSpeedUp, label) ->
+                        val active = singleSpeedUpEnabled == isSpeedUp
+                        Box(
+                            modifier = Modifier
+                                .weight(1f)
+                                .height(48.dp)
+                                .clip(RoundedCornerShape(10.dp))
+                                .background(if (active) Color(0xFF1E4C9C) else Color(0xFF0A1D47))
+                                .border(
+                                    width = if (active) 2.dp else 1.dp,
+                                    color = if (active) GoldRank else HudBorderCyan.copy(alpha = 0.45f),
+                                    shape = RoundedCornerShape(10.dp),
+                                )
+                                .clickable { onToggleSingleSpeedUp(isSpeedUp) }
+                                .testTag(if (isSpeedUp) "single_speed_on" else "single_speed_off"),
+                            contentAlignment = Alignment.Center,
+                        ) {
+                            Text(
+                                text = label,
+                                color = if (active) GoldRank else TextWhiteDigit,
+                                fontWeight = FontWeight.Bold,
+                                fontSize = 13.sp,
+                                maxLines = 1,
+                            )
+                        }
+                    }
+                }
+                if (singleSpeedUpEnabled) {
+                    Spacer(modifier = Modifier.height(8.dp))
+                    Text(
+                        text = stringResource(R.string.single_speed_step_header, singleSpeedStepLines),
+                        color = TextCyanLabel,
+                        fontSize = 11.sp,
+                        modifier = Modifier.fillMaxWidth(),
+                    )
+                    Spacer(modifier = Modifier.height(4.dp))
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        horizontalArrangement = Arrangement.spacedBy(6.dp),
+                    ) {
+                        STAGE_LINE_PRESETS.forEach { preset ->
+                            val active = singleSpeedStepLines == preset
+                            Box(
+                                modifier = Modifier
+                                    .weight(1f)
+                                    .height(48.dp)
+                                    .clip(RoundedCornerShape(10.dp))
+                                    .background(if (active) Color(0xFF1E4C9C) else Color(0xFF0A1D47))
+                                    .border(
+                                        width = if (active) 2.dp else 1.dp,
+                                        color = if (active) GoldRank else HudBorderCyan.copy(alpha = 0.45f),
+                                        shape = RoundedCornerShape(10.dp),
+                                    )
+                                    .clickable {
+                                        customSpeedStepDraft = ""
+                                        onSelectSingleSpeedStep(preset)
+                                    }
+                                    .testTag("speed_preset_$preset"),
+                                contentAlignment = Alignment.Center,
+                            ) {
+                                Text(
+                                    text = stringResource(R.string.preset_lines, preset),
+                                    color = if (active) GoldRank else TextWhiteDigit,
+                                    fontFamily = JetBrainsMonoFontFamily,
+                                    fontWeight = FontWeight.Bold,
+                                    fontSize = 12.sp,
+                                )
+                            }
+                        }
+                    }
+                    Spacer(modifier = Modifier.height(6.dp))
+                    OutlinedTextField(
+                        value = customSpeedStepDraft,
+                        onValueChange = { raw ->
+                            val digitsOnly = raw.filter { it.isDigit() }.take(5)
+                            customSpeedStepDraft = digitsOnly
+                            digitsOnly.toIntOrNull()?.let { parsed ->
+                                if (parsed in MIN_STAGE_TARGET_LINES..MAX_STAGE_TARGET_LINES) {
+                                    onSelectSingleSpeedStep(parsed)
+                                }
+                            }
+                        },
+                        label = { Text(stringResource(R.string.single_speed_custom_label), color = TextMutedBlue, fontSize = 11.sp) },
+                        singleLine = true,
+                        keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number),
+                        colors = OutlinedTextFieldDefaults.colors(
+                            focusedBorderColor = GoldRank,
+                            unfocusedBorderColor = HudBorderCyan.copy(alpha = 0.5f),
+                            focusedTextColor = TextWhiteDigit,
+                            unfocusedTextColor = TextWhiteDigit,
+                            cursorColor = GoldRank,
+                        ),
+                        shape = RoundedCornerShape(10.dp),
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .testTag("custom_speed_step_input"),
+                    )
+                }
             }
 
             Spacer(modifier = Modifier.height(10.dp))
@@ -636,6 +777,11 @@ fun ReadyOverlay(
                                 onSelectStageTarget(parsed)
                             }
                         }
+                        customSpeedStepDraft.toIntOrNull()?.let { parsed ->
+                            if (parsed in MIN_STAGE_TARGET_LINES..MAX_STAGE_TARGET_LINES) {
+                                onSelectSingleSpeedStep(parsed)
+                            }
+                        }
                         levelDraft.toIntOrNull()?.let { parsed ->
                             if (parsed in 1..MAX_LEVEL) {
                                 onSelectLevel(parsed)
@@ -650,6 +796,7 @@ fun ReadyOverlay(
                 OutlinedButton(
                     onClick = {
                         customTargetDraft = ""
+                        customSpeedStepDraft = ""
                         levelDraft = "1"
                         resetNoticeVisible = true
                         onResetAll()
@@ -914,10 +1061,10 @@ fun PauseOverlay(
             ) {
                 StatChip("SCORE", snapshot.score.toString(), TextCyanLabel)
                 StatChip("LEVEL", "${snapshot.level}/$MAX_LEVEL", GoldRank)
-                val lineText = if (snapshot.gameMode == GameMode.STAGE) {
-                    "${snapshot.linesInCurrentLevel}/${snapshot.stageTargetLines}"
-                } else {
-                    stringResource(R.string.stat_clear_lines, snapshot.lines)
+                val lineText = when {
+                    snapshot.gameMode == GameMode.STAGE -> "${snapshot.linesInCurrentLevel}/${snapshot.stageTargetLines}"
+                    snapshot.singleSpeedUpEnabled -> "${snapshot.linesInCurrentLevel}/${snapshot.singleSpeedStepLines}"
+                    else -> stringResource(R.string.stat_clear_lines, snapshot.lines)
                 }
                 StatChip("LINES", lineText, SuccessGreen)
             }
@@ -1028,10 +1175,13 @@ fun GameOverOverlay(
             )
             val endBonusTag = if (snapshot.bonusMode) stringResource(R.string.bonus_dot_tag) else ""
             Text(
-                text = if (snapshot.gameMode == GameMode.STAGE) {
-                    stringResource(R.string.gameover_mode_stage, snapshot.stageTargetLines, endBonusTag)
-                } else {
-                    stringResource(R.string.gameover_mode_single, endBonusTag)
+                text = when {
+                    snapshot.gameMode == GameMode.STAGE ->
+                        stringResource(R.string.gameover_mode_stage, snapshot.stageTargetLines, endBonusTag)
+                    snapshot.singleSpeedUpEnabled ->
+                        stringResource(R.string.gameover_mode_single_speed, snapshot.singleSpeedStepLines, endBonusTag)
+                    else ->
+                        stringResource(R.string.gameover_mode_single_fixed, endBonusTag)
                 },
                 color = TextMutedBlue,
                 fontSize = 12.sp,
@@ -2070,10 +2220,22 @@ fun PlayerRosterEditorOverlay(
     onDismiss: () -> Unit,
 ) {
     BackHandler(onBack = onDismiss)
-    var newPlayerDraft by remember { mutableStateOf("") }
+    val defaultNameTemplate = stringResource(R.string.roster_default_name_template)
+    val nextDefaultName = remember(roster, defaultNameTemplate) {
+        var n = 1
+        var candidate = String.format(defaultNameTemplate, n)
+        while (roster.any { it.equals(candidate, ignoreCase = true) } && n < 999) {
+            n++
+            candidate = String.format(defaultNameTemplate, n)
+        }
+        candidate.take(20)
+    }
+    var newPlayerDraft by remember(roster, defaultNameTemplate) { mutableStateOf(nextDefaultName) }
     var editingName by remember { mutableStateOf<String?>(null) }
     var editDraft by remember { mutableStateOf("") }
     val isFull = roster.size >= MAX_PLAYER_ROSTER_SIZE
+    val trimmedNew = newPlayerDraft.trim()
+    val isNewDuplicate = trimmedNew.isNotEmpty() && roster.any { it.equals(trimmedNew, ignoreCase = true) }
 
     OverlayBackdrop {
         NeonModalCard(modifier = Modifier.testTag("player_roster_editor_overlay")) {
@@ -2116,12 +2278,19 @@ fun PlayerRosterEditorOverlay(
                 onValueChange = { if (it.length <= 20) newPlayerDraft = it },
                 label = { Text(stringResource(R.string.roster_input_label), color = TextMutedBlue, fontSize = 11.sp) },
                 leadingIcon = {
-                    Icon(Icons.Filled.Person, contentDescription = null, tint = TextCyanLabel, modifier = Modifier.size(18.dp))
+                    Icon(Icons.Filled.Person, contentDescription = null, tint = if (isNewDuplicate) ErrorCoral else TextCyanLabel, modifier = Modifier.size(18.dp))
+                },
+                isError = isNewDuplicate,
+                supportingText = if (isNewDuplicate) {
+                    { Text(stringResource(R.string.roster_notice_duplicate, trimmedNew), color = ErrorCoral, fontSize = 10.sp) }
+                } else {
+                    null
                 },
                 singleLine = true,
                 colors = OutlinedTextFieldDefaults.colors(
                     focusedBorderColor = HudBorderBright,
                     unfocusedBorderColor = HudBorderCyan.copy(alpha = 0.55f),
+                    errorBorderColor = ErrorCoral,
                     focusedTextColor = TextWhiteDigit,
                     unfocusedTextColor = TextWhiteDigit,
                     cursorColor = HudBorderBright,
@@ -2141,9 +2310,6 @@ fun PlayerRosterEditorOverlay(
                 OutlinedButton(
                     onClick = {
                         onAddPlayer(newPlayerDraft)
-                        if (newPlayerDraft.trim().isNotEmpty() && !isFull && newPlayerDraft.trim() !in roster) {
-                            newPlayerDraft = ""
-                        }
                     },
                     enabled = !isFull,
                     shape = RoundedCornerShape(10.dp),

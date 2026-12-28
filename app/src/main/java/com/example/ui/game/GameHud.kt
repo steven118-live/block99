@@ -239,10 +239,12 @@ fun GameHud(
                     )
                 }
             }
-            if (isStageMode) {
+            val showSpeedProgress = !isStageMode && snapshot.singleSpeedUpEnabled
+            if (isStageMode || showSpeedProgress) {
+                val targetLines = if (isStageMode) snapshot.stageTargetLines else snapshot.singleSpeedStepLines
                 LinearProgressIndicator(
                     progress = {
-                        (snapshot.linesInCurrentLevel.toFloat() / snapshot.stageTargetLines.coerceAtLeast(1))
+                        (snapshot.linesInCurrentLevel.toFloat() / targetLines.coerceAtLeast(1))
                             .coerceIn(0f, 1f)
                     },
                     modifier = Modifier
@@ -253,7 +255,7 @@ fun GameHud(
                     trackColor = Color(0xFF173164),
                 )
                 Text(
-                    text = stringResource(R.string.hud_lines_progress, snapshot.linesInCurrentLevel, snapshot.stageTargetLines),
+                    text = stringResource(R.string.hud_lines_progress, snapshot.linesInCurrentLevel, targetLines),
                     color = TextWhiteDigit,
                     fontFamily = JetBrainsMonoFontFamily,
                     fontWeight = FontWeight.Bold,

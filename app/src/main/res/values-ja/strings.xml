@@ -182,4 +182,16 @@
     <string name="roster_notice_renamed">名前を変更しました：%1$s</string>
     <string name="roster_notice_removed">削除しました：%1$s</string>
     <string name="roster_notice_reset">プレイヤーリストを初期化しました</string>
+
+    <!-- Single Stage Speed Mode -->
+    <string name="single_speed_mode_label">シングル速度モード</string>
+    <string name="single_speed_on">加速モード</string>
+    <string name="single_speed_off">固定速度</string>
+    <string name="single_speed_step_header">加速条件ライン数（現在：%1$d 列）</string>
+    <string name="single_speed_custom_label">カスタム加速列数 (1~99999)</string>
+    <string name="single_speed_tag">加速%1$d列</string>
+    <string name="single_fixed_tag">固定</string>
+    <string name="gameover_mode_single_speed">シングルモード（%1$d列ごと加速）%2$s</string>
+    <string name="gameover_mode_single_fixed">シングルモード（固定速度）%1$s</string>
+    <string name="roster_default_name_template">プレイヤー%1$d</string>
 </resources>
