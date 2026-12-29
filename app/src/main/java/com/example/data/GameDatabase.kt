@@ -14,11 +14,21 @@ import kotlinx.coroutines.flow.Flow
 
 @Dao
 interface ScoreDao {
-    @Query("SELECT * FROM leaderboard_entries ORDER BY score DESC, level DESC, createdAtMillis DESC LIMIT 50")
+    @Query("SELECT * FROM leaderboard_entries ORDER BY score DESC, level DESC, createdAtMillis DESC")
     fun observeTopScores(): Flow<List<LeaderboardEntry>>
+
+    @Query(
+        "SELECT * FROM leaderboard_entries " +
+            "WHERE mode = :mode AND LOWER(TRIM(displayName)) = LOWER(TRIM(:displayName)) " +
+            "ORDER BY score DESC, level DESC, createdAtMillis DESC",
+    )
+    suspend fun getEntriesForPlayerAndMode(mode: String, displayName: String): List<LeaderboardEntry>
 
     @Insert(onConflict = OnConflictStrategy.REPLACE)
     suspend fun insertScore(entry: LeaderboardEntry): Long
+
+    @Query("DELETE FROM leaderboard_entries WHERE id IN (:ids)")
+    suspend fun deleteByIds(ids: List<Long>)
 
     @Query("SELECT MAX(score) FROM leaderboard_entries")
     suspend fun getBestScore(): Long?
