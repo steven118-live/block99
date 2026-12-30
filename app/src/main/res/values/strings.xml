@@ -222,4 +222,9 @@ Place MP3, AAC, WAV, M4A, OGG, or FLAC files in Music, Download, or USB, or use 
     <string name="tv_keypad_cancel">Cancel</string>
     <string name="tv_keypad_confirm">OK</string>
     <string name="tv_keypad_edit_hint">Press OK to type • Use − / +</string>
+    <string name="tv_keypad_lr_hint">◀ / ▶ to adjust • Press OK to type</string>
+    <string name="tv_mp3_tab_all">All Audio</string>
+    <string name="tv_mp3_tab_folders">Folders</string>
+    <string name="tv_mp3_folder_up">.. Up one folder</string>
+    <string name="tv_mp3_cloud_tip">Tip: Cloud drives appear in "File Manager" if an app like Google Drive or X-plore is installed on your TV.</string>
 </resources>

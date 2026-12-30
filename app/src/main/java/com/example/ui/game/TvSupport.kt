@@ -99,16 +99,16 @@ fun Modifier.tvFocusHighlight(
 ): Modifier = composed {
     var isFocused by remember { mutableStateOf(false) }
     this
-        .zIndex(if (isFocused) 1f else 0f)
-        .onFocusChanged { isFocused = it.isFocused }
-        .scale(if (isFocused) 1.03f else 1f)
+        .zIndex(if (isFocused) 2f else 0f)
+        .onFocusChanged { isFocused = it.isFocused || it.hasFocus }
+        .scale(if (isFocused) 1.025f else 1f)
         .drawWithContent {
             drawContent()
             if (isFocused) {
                 val outline = shape.createOutline(size, layoutDirection, this)
                 drawOutline(
                     outline = outline,
-                    color = focusColor.copy(alpha = 0.16f),
+                    color = focusColor.copy(alpha = 0.15f),
                     style = Fill,
                 )
                 drawOutline(
@@ -169,6 +169,7 @@ fun TvHudSidePanel(
     modifier: Modifier = Modifier,
     compactForTouch: Boolean = false,
     showHoldCard: Boolean = true,
+    interactive: Boolean = true,
 ) {
     val isStageMode = snapshot.gameMode == GameMode.STAGE
     val showSpeedProgress = !isStageMode && snapshot.singleSpeedUpEnabled
@@ -312,7 +313,7 @@ fun TvHudSidePanel(
         }
 
         // Pause / Resume pill button
-        val canPause = snapshot.phase == GamePhase.PLAYING || snapshot.phase == GamePhase.PAUSED
+        val canPause = interactive && (snapshot.phase == GamePhase.PLAYING || snapshot.phase == GamePhase.PAUSED)
         val isPaused = snapshot.phase == GamePhase.PAUSED
         Box(
             modifier = Modifier
@@ -373,6 +374,7 @@ fun TvHudSidePanel(
         ) {
             IconButton(
                 onClick = onOpenLeaderboard,
+                enabled = interactive,
                 modifier = Modifier
                     .tvFocusHighlight(RoundedCornerShape(10.dp))
                     .testTag("tv_leaderboard_button"),
@@ -381,6 +383,7 @@ fun TvHudSidePanel(
             }
             IconButton(
                 onClick = onToggleMusic,
+                enabled = interactive,
                 modifier = Modifier
                     .tvFocusHighlight(RoundedCornerShape(10.dp))
                     .testTag("tv_music_toggle_button"),
@@ -393,6 +396,7 @@ fun TvHudSidePanel(
             }
             IconButton(
                 onClick = onToggleSfx,
+                enabled = interactive,
                 modifier = Modifier
                     .tvFocusHighlight(RoundedCornerShape(10.dp))
                     .testTag("tv_sfx_toggle_button"),

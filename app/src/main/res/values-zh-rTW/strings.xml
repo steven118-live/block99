@@ -222,4 +222,9 @@
     <string name="tv_keypad_cancel">取消</string>
     <string name="tv_keypad_confirm">確定</string>
     <string name="tv_keypad_edit_hint">按 OK 輸入數字 • 或用 − / + 調整</string>
+    <string name="tv_keypad_lr_hint">按 ◀ / ▶ 調整 • 按 OK 輸入數字</string>
+    <string name="tv_mp3_tab_all">全部音樂</string>
+    <string name="tv_mp3_tab_folders">資料夾瀏覽</string>
+    <string name="tv_mp3_folder_up">.. 返回上一層</string>
+    <string name="tv_mp3_cloud_tip">提示：Android TV 系統內建選取器未含雲端硬碟；若電視已安裝 Google 雲端硬碟或 X-plore 等檔案總管 App，可點「檔案總管」切換選取。</string>
 </resources>

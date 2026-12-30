@@ -15,6 +15,7 @@ import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.focusGroup
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -34,8 +35,10 @@ import androidx.compose.foundation.lazy.itemsIndexed
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.filled.ArrowUpward
 import androidx.compose.material.icons.filled.Check
 import androidx.compose.material.icons.filled.Close
+import androidx.compose.material.icons.filled.Folder
 import androidx.compose.material.icons.filled.FolderOpen
 import androidx.compose.material.icons.filled.MusicNote
 import androidx.compose.material.icons.filled.Refresh
@@ -99,6 +102,8 @@ data class LocalMp3Item(
     val durationMs: Long,
 )
 
+private enum class BrowserTab { ALL_AUDIO, FOLDERS }
+
 private fun audioReadPermission(): String =
     if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
         Manifest.permission.READ_MEDIA_AUDIO
@@ -106,11 +111,36 @@ private fun audioReadPermission(): String =
         Manifest.permission.READ_EXTERNAL_STORAGE
     }
 
+private fun discoverStorageRoots(context: Context): List<File> {
+    val roots = linkedMapOf<String, File>()
+    try {
+        val primary = Environment.getExternalStorageDirectory()
+        if (primary != null && primary.exists() && primary.canRead()) {
+            roots[primary.canonicalPath] = primary
+        }
+    } catch (_: Throwable) {
+    }
+    try {
+        context.getExternalFilesDirs(null).forEach { dir ->
+            val path = dir?.absolutePath ?: return@forEach
+            val androidIdx = path.indexOf("/Android/data")
+            if (androidIdx > 0) {
+                val volRoot = File(path.substring(0, androidIdx))
+                if (volRoot.exists() && volRoot.canRead()) {
+                    roots[volRoot.canonicalPath] = volRoot
+                }
+            }
+        }
+    } catch (_: Throwable) {
+    }
+    return roots.values.toList()
+}
+
 private suspend fun scanLocalMp3Files(context: Context): List<LocalMp3Item> = withContext(Dispatchers.IO) {
     val results = mutableListOf<LocalMp3Item>()
     val seenKeys = mutableSetOf<String>()
 
-    // 1. Scan MediaStore across all mounted volumes (internal storage, Downloads, Music, USB drives on Android TV)
+    // 1. Scan MediaStore across all mounted volumes (internal storage, Music, Download, USB drives on Android TV)
     val collection = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) {
         MediaStore.Audio.Media.getContentUri(MediaStore.VOLUME_EXTERNAL)
     } else {
@@ -181,17 +211,21 @@ private suspend fun scanLocalMp3Files(context: Context): List<LocalMp3Item> = wi
             }
         }
     } catch (_: Throwable) {
-        // Fall back to direct public directory scan below
     }
 
-    // 2. Supplement with direct readable .mp3 files in Music / Download (helps right after copying to TV)
-    val dirs = listOf(
-        Environment.getExternalStoragePublicDirectory(Environment.DIRECTORY_MUSIC),
-        Environment.getExternalStoragePublicDirectory(Environment.DIRECTORY_DOWNLOADS),
-    )
-    for (dir in dirs) {
+    // 2. Supplement with direct readable audio files in Music / Download across discovered storage volumes
+    val extraDirs = buildList {
+        add(Environment.getExternalStoragePublicDirectory(Environment.DIRECTORY_MUSIC))
+        add(Environment.getExternalStoragePublicDirectory(Environment.DIRECTORY_DOWNLOADS))
+        discoverStorageRoots(context).forEach { root ->
+            add(File(root, "Music"))
+            add(File(root, "Download"))
+        }
+    }.filterNotNull()
+
+    for (dir in extraDirs) {
         try {
-            if (dir != null && dir.exists() && dir.isDirectory && dir.canRead()) {
+            if (dir.exists() && dir.isDirectory && dir.canRead()) {
                 dir.listFiles()?.forEach { file ->
                     if (file.isFile && file.canRead() && file.length() > 0L &&
                         isSupportedAudioFile(file.name, "")
@@ -212,11 +246,38 @@ private suspend fun scanLocalMp3Files(context: Context): List<LocalMp3Item> = wi
                 }
             }
         } catch (_: Throwable) {
-            // Ignore unreadable directories
         }
     }
 
     results.sortedBy { it.displayName.lowercase(Locale.ROOT) }
+}
+
+private fun listDirectoryContents(dir: File): Pair<List<File>, List<LocalMp3Item>> {
+    val subDirs = mutableListOf<File>()
+    val audioFiles = mutableListOf<LocalMp3Item>()
+    try {
+        dir.listFiles()?.forEach { entry ->
+            if (entry.name.startsWith(".") || !entry.canRead()) return@forEach
+            if (entry.isDirectory) {
+                subDirs.add(entry)
+            } else if (entry.isFile && entry.length() > 0L && isSupportedAudioFile(entry.name, "")) {
+                audioFiles.add(
+                    LocalMp3Item(
+                        uri = Uri.fromFile(entry),
+                        displayName = entry.name,
+                        folderName = dir.name,
+                        sizeBytes = entry.length(),
+                        durationMs = 0L,
+                    ),
+                )
+            }
+        }
+    } catch (_: Throwable) {
+    }
+    return Pair(
+        subDirs.sortedBy { it.name.lowercase(Locale.ROOT) },
+        audioFiles.sortedBy { it.displayName.lowercase(Locale.ROOT) },
+    )
 }
 
 private fun formatDurationShort(durationMs: Long): String {
@@ -238,8 +299,10 @@ private fun formatFileSizeShort(bytes: Long): String {
 }
 
 /**
- * Android TV D-pad / remote-friendly in-app MP3 file browser.
- * Allows scanning internal storage, Music/Download folders, and USB drives without relying on DocumentsUI.
+ * Android TV D-pad / remote-friendly in-app audio file manager:
+ * - Tab 1: Scans all supported audio formats across internal storage, Music/Download, and USB drives.
+ * - Tab 2: Real folder-by-folder directory browser across internal storage & mounted USB volumes.
+ * - Also includes a "File Manager" button using ACTION_GET_CONTENT chooser for installed cloud / explorer apps.
  */
 @Composable
 fun TvMp3BrowserOverlay(
@@ -258,9 +321,14 @@ fun TvMp3BrowserOverlay(
         )
     }
     var permissionRequestedOnce by remember { mutableStateOf(false) }
+    var activeTab by remember { mutableStateOf(BrowserTab.ALL_AUDIO) }
     var scanTrigger by remember { mutableIntStateOf(0) }
     var isScanning by remember { mutableStateOf(false) }
     var files by remember { mutableStateOf<List<LocalMp3Item>>(emptyList()) }
+    var storageRoots by remember { mutableStateOf<List<File>>(emptyList()) }
+    var currentDir by remember { mutableStateOf<File?>(null) }
+    var dirSubfolders by remember { mutableStateOf<List<File>>(emptyList()) }
+    var dirAudioFiles by remember { mutableStateOf<List<LocalMp3Item>>(emptyList()) }
     val selectedUris = remember { mutableStateListOf<Uri>() }
     val remainingSlots = (MAX_PLAYLIST_SIZE - currentTrackCount).coerceAtLeast(0)
 
@@ -280,12 +348,29 @@ fun TvMp3BrowserOverlay(
         if (hasPermission) {
             isScanning = true
             files = scanLocalMp3Files(context)
-            selectedUris.retainAll(files.map { it.uri }.toSet())
+            storageRoots = discoverStorageRoots(context)
+            if (currentDir == null && storageRoots.size == 1) {
+                currentDir = storageRoots.first()
+            }
             isScanning = false
         }
     }
 
-    LaunchedEffect(hasPermission, isScanning, files.size) {
+    LaunchedEffect(hasPermission, activeTab, currentDir, scanTrigger) {
+        if (hasPermission && activeTab == BrowserTab.FOLDERS) {
+            val dir = currentDir
+            if (dir != null) {
+                val (folders, audio) = withContext(Dispatchers.IO) { listDirectoryContents(dir) }
+                dirSubfolders = folders
+                dirAudioFiles = audio
+            } else {
+                dirSubfolders = emptyList()
+                dirAudioFiles = emptyList()
+            }
+        }
+    }
+
+    LaunchedEffect(hasPermission, isScanning, activeTab) {
         runCatching { initialFocus.requestFocus() }
     }
 
@@ -293,13 +378,14 @@ fun TvMp3BrowserOverlay(
         modifier = Modifier
             .fillMaxSize()
             .background(Color(0xD4050D26))
+            .focusGroup()
             .padding(16.dp),
         contentAlignment = Alignment.Center,
     ) {
         Column(
             modifier = Modifier
                 .fillMaxWidth()
-                .widthIn(max = 520.dp)
+                .widthIn(max = 540.dp)
                 .clip(RoundedCornerShape(18.dp))
                 .background(HudNavyFill)
                 .border(2.dp, HudBorderCyan, RoundedCornerShape(18.dp))
@@ -341,10 +427,52 @@ fun TvMp3BrowserOverlay(
                 fontSize = 11.sp,
                 modifier = Modifier.fillMaxWidth(),
             )
+            Spacer(modifier = Modifier.height(4.dp))
+            Text(
+                text = stringResource(R.string.tv_mp3_cloud_tip),
+                color = TextCyanLabel.copy(alpha = 0.85f),
+                fontSize = 10.sp,
+                modifier = Modifier.fillMaxWidth(),
+            )
 
             Spacer(modifier = Modifier.height(10.dp))
 
-            // Quick actions bar: Rescan + System picker fallback
+            // Mode Tabs: All Audio vs Folder Browser
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.spacedBy(8.dp),
+            ) {
+                listOf(
+                    BrowserTab.ALL_AUDIO to stringResource(R.string.tv_mp3_tab_all),
+                    BrowserTab.FOLDERS to stringResource(R.string.tv_mp3_tab_folders),
+                ).forEach { (tab, label) ->
+                    val selected = activeTab == tab
+                    Box(
+                        modifier = Modifier
+                            .weight(1f)
+                            .height(48.dp)
+                            .tvFocusHighlight(RoundedCornerShape(10.dp))
+                            .clip(RoundedCornerShape(10.dp))
+                            .background(if (selected) Color(0xFF1E4C9C) else Color(0xFF0A1D47))
+                            .border(1.dp, HudBorderCyan.copy(alpha = 0.45f), RoundedCornerShape(10.dp))
+                            .clickable { activeTab = tab }
+                            .testTag("tv_mp3_tab_${tab.name.lowercase(Locale.ROOT)}"),
+                        contentAlignment = Alignment.Center,
+                    ) {
+                        Text(
+                            text = label,
+                            color = if (selected) TextWhiteDigit else TextMutedBlue,
+                            fontWeight = FontWeight.Bold,
+                            fontSize = 12.sp,
+                            maxLines = 1,
+                        )
+                    }
+                }
+            }
+
+            Spacer(modifier = Modifier.height(8.dp))
+
+            // Quick actions bar: Rescan + File Manager / Cloud Apps
             Row(
                 modifier = Modifier.fillMaxWidth(),
                 horizontalArrangement = Arrangement.spacedBy(8.dp),
@@ -354,7 +482,7 @@ fun TvMp3BrowserOverlay(
                         if (hasPermission) scanTrigger++ else permissionLauncher.launch(permission)
                     },
                     shape = RoundedCornerShape(10.dp),
-                    border = BorderStroke(1.3.dp, HudBorderCyan),
+                    border = BorderStroke(1.dp, HudBorderCyan.copy(alpha = 0.45f)),
                     contentPadding = PaddingValues(horizontal = 10.dp),
                     modifier = Modifier
                         .weight(1f)
@@ -369,7 +497,7 @@ fun TvMp3BrowserOverlay(
                 OutlinedButton(
                     onClick = onOpenSystemPicker,
                     shape = RoundedCornerShape(10.dp),
-                    border = BorderStroke(1.3.dp, GoldRank.copy(alpha = 0.7f)),
+                    border = BorderStroke(1.dp, HudBorderCyan.copy(alpha = 0.45f)),
                     contentPadding = PaddingValues(horizontal = 10.dp),
                     modifier = Modifier
                         .weight(1f)
@@ -446,11 +574,85 @@ fun TvMp3BrowserOverlay(
                         }
                     }
                 }
+                activeTab == BrowserTab.FOLDERS -> {
+                    val activeDir = currentDir
+                    if (activeDir != null) {
+                        Text(
+                            text = activeDir.absolutePath,
+                            color = TextCyanLabel,
+                            fontFamily = JetBrainsMonoFontFamily,
+                            fontSize = 10.sp,
+                            maxLines = 1,
+                            overflow = TextOverflow.Ellipsis,
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .padding(bottom = 4.dp),
+                        )
+                    }
+                    LazyColumn(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .heightIn(max = 240.dp),
+                        verticalArrangement = Arrangement.spacedBy(6.dp),
+                    ) {
+                        if (activeDir == null) {
+                            itemsIndexed(storageRoots, key = { _, f -> f.absolutePath }) { idx, root ->
+                                FolderRow(
+                                    label = root.name.ifBlank { root.absolutePath },
+                                    sub = root.absolutePath,
+                                    isUp = false,
+                                    modifier = if (idx == 0) Modifier.focusRequester(initialFocus) else Modifier,
+                                    onClick = { currentDir = root },
+                                )
+                            }
+                        } else {
+                            item(key = "__up__") {
+                                FolderRow(
+                                    label = stringResource(R.string.tv_mp3_folder_up),
+                                    sub = "",
+                                    isUp = true,
+                                    modifier = Modifier.focusRequester(initialFocus),
+                                    onClick = {
+                                        val isAtRoot = storageRoots.any { it.canonicalPath == activeDir.canonicalPath }
+                                        currentDir = if (isAtRoot) {
+                                            if (storageRoots.size > 1) null else activeDir
+                                        } else {
+                                            activeDir.parentFile
+                                        }
+                                    },
+                                )
+                            }
+                            itemsIndexed(dirSubfolders, key = { _, f -> f.absolutePath }) { _, folder ->
+                                FolderRow(
+                                    label = folder.name,
+                                    sub = "",
+                                    isUp = false,
+                                    onClick = { currentDir = folder },
+                                )
+                            }
+                            itemsIndexed(dirAudioFiles, key = { _, item -> item.uri.toString() }) { idx, item ->
+                                AudioFileSelectableRow(
+                                    item = item,
+                                    isSelected = item.uri in selectedUris,
+                                    canSelectMore = selectedUris.size < remainingSlots,
+                                    testTag = "tv_folder_audio_$idx",
+                                    onToggle = {
+                                        if (item.uri in selectedUris) {
+                                            selectedUris.remove(item.uri)
+                                        } else if (selectedUris.size < remainingSlots) {
+                                            selectedUris.add(item.uri)
+                                        }
+                                    },
+                                )
+                            }
+                        }
+                    }
+                }
                 files.isEmpty() -> {
                     Box(
                         modifier = Modifier
                             .fillMaxWidth()
-                            .height(170.dp)
+                            .height(160.dp)
                             .clip(RoundedCornerShape(12.dp))
                             .background(Color(0xFF0A1D47))
                             .border(1.dp, HudBorderCyan.copy(alpha = 0.35f), RoundedCornerShape(12.dp))
@@ -470,94 +672,24 @@ fun TvMp3BrowserOverlay(
                     LazyColumn(
                         modifier = Modifier
                             .fillMaxWidth()
-                            .heightIn(max = 260.dp),
+                            .heightIn(max = 240.dp),
                         verticalArrangement = Arrangement.spacedBy(6.dp),
                     ) {
                         itemsIndexed(files, key = { _, item -> item.uri.toString() }) { idx, item ->
-                            val isSelected = item.uri in selectedUris
-                            val canSelectMore = selectedUris.size < remainingSlots
-                            val enabled = isSelected || canSelectMore
-                            val formatBadge = item.displayName.substringAfterLast('.', "AUDIO")
-                                .uppercase(Locale.ROOT)
-                                .take(4)
-                            val metaParts = listOf(
-                                formatBadge,
-                                item.folderName,
-                                formatDurationShort(item.durationMs),
-                                formatFileSizeShort(item.sizeBytes),
-                            ).filter { it.isNotBlank() }.joinToString(" • ")
-
-                            Row(
-                                modifier = Modifier
-                                    .fillMaxWidth()
-                                    .then(if (idx == 0) Modifier.focusRequester(initialFocus) else Modifier)
-                                    .tvFocusHighlight(RoundedCornerShape(10.dp))
-                                    .clip(RoundedCornerShape(10.dp))
-                                    .background(if (isSelected) Color(0xFF194284) else Color(0xFF0A1D47))
-                                    .border(
-                                        width = if (isSelected) 1.6.dp else 1.dp,
-                                        color = if (isSelected) SuccessGreen else HudBorderCyan.copy(alpha = 0.35f),
-                                        shape = RoundedCornerShape(10.dp),
-                                    )
-                                    .clickable(enabled = enabled) {
-                                        if (isSelected) {
-                                            selectedUris.remove(item.uri)
-                                        } else if (selectedUris.size < remainingSlots) {
-                                            selectedUris.add(item.uri)
-                                        }
+                            AudioFileSelectableRow(
+                                item = item,
+                                isSelected = item.uri in selectedUris,
+                                canSelectMore = selectedUris.size < remainingSlots,
+                                testTag = "tv_mp3_item_$idx",
+                                modifier = if (idx == 0) Modifier.focusRequester(initialFocus) else Modifier,
+                                onToggle = {
+                                    if (item.uri in selectedUris) {
+                                        selectedUris.remove(item.uri)
+                                    } else if (selectedUris.size < remainingSlots) {
+                                        selectedUris.add(item.uri)
                                     }
-                                    .padding(horizontal = 12.dp, vertical = 10.dp)
-                                    .testTag("tv_mp3_item_$idx"),
-                                verticalAlignment = Alignment.CenterVertically,
-                                horizontalArrangement = Arrangement.spacedBy(10.dp),
-                            ) {
-                                Box(
-                                    modifier = Modifier
-                                        .size(26.dp)
-                                        .clip(CircleShape)
-                                        .background(if (isSelected) SuccessGreen else Color(0xFF142D61))
-                                        .border(
-                                            1.dp,
-                                            if (isSelected) SuccessGreen else HudBorderCyan.copy(alpha = 0.6f),
-                                            CircleShape,
-                                        ),
-                                    contentAlignment = Alignment.Center,
-                                ) {
-                                    if (isSelected) {
-                                        Icon(
-                                            imageVector = Icons.Filled.Check,
-                                            contentDescription = null,
-                                            tint = Color(0xFF041D12),
-                                            modifier = Modifier.size(16.dp),
-                                        )
-                                    } else {
-                                        Icon(
-                                            imageVector = Icons.Filled.MusicNote,
-                                            contentDescription = null,
-                                            tint = TextCyanLabel,
-                                            modifier = Modifier.size(14.dp),
-                                        )
-                                    }
-                                }
-                                Column(modifier = Modifier.weight(1f)) {
-                                    Text(
-                                        text = item.displayName,
-                                        color = if (isSelected) SuccessGreen else TextWhiteDigit,
-                                        fontWeight = FontWeight.Bold,
-                                        fontSize = 13.sp,
-                                        maxLines = 1,
-                                        overflow = TextOverflow.Ellipsis,
-                                    )
-                                    Text(
-                                        text = metaParts,
-                                        color = TextMutedBlue,
-                                        fontFamily = JetBrainsMonoFontFamily,
-                                        fontSize = 10.sp,
-                                        maxLines = 1,
-                                        overflow = TextOverflow.Ellipsis,
-                                    )
-                                }
-                            }
+                                },
+                            )
                         }
                     }
                 }
@@ -572,7 +704,7 @@ fun TvMp3BrowserOverlay(
                 OutlinedButton(
                     onClick = onDismiss,
                     shape = RoundedCornerShape(12.dp),
-                    border = BorderStroke(1.2.dp, TextMutedBlue.copy(alpha = 0.55f)),
+                    border = BorderStroke(1.dp, HudBorderCyan.copy(alpha = 0.45f)),
                     modifier = Modifier
                         .weight(0.42f)
                         .height(48.dp)
@@ -614,6 +746,135 @@ fun TvMp3BrowserOverlay(
                     )
                 }
             }
+        }
+    }
+}
+
+@Composable
+private fun FolderRow(
+    label: String,
+    sub: String,
+    isUp: Boolean,
+    onClick: () -> Unit,
+    modifier: Modifier = Modifier,
+) {
+    Row(
+        modifier = modifier
+            .fillMaxWidth()
+            .tvFocusHighlight(RoundedCornerShape(10.dp))
+            .clip(RoundedCornerShape(10.dp))
+            .background(Color(0xFF0A1D47))
+            .border(1.dp, HudBorderCyan.copy(alpha = 0.45f), RoundedCornerShape(10.dp))
+            .clickable(onClick = onClick)
+            .padding(horizontal = 12.dp, vertical = 10.dp),
+        verticalAlignment = Alignment.CenterVertically,
+        horizontalArrangement = Arrangement.spacedBy(10.dp),
+    ) {
+        Icon(
+            imageVector = if (isUp) Icons.Filled.ArrowUpward else Icons.Filled.Folder,
+            contentDescription = null,
+            tint = if (isUp) TextCyanLabel else GoldRank,
+            modifier = Modifier.size(20.dp),
+        )
+        Column(modifier = Modifier.weight(1f)) {
+            Text(
+                text = label,
+                color = TextWhiteDigit,
+                fontWeight = FontWeight.Bold,
+                fontSize = 13.sp,
+                maxLines = 1,
+                overflow = TextOverflow.Ellipsis,
+            )
+            if (sub.isNotBlank()) {
+                Text(
+                    text = sub,
+                    color = TextMutedBlue,
+                    fontFamily = JetBrainsMonoFontFamily,
+                    fontSize = 9.sp,
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis,
+                )
+            }
+        }
+    }
+}
+
+@Composable
+private fun AudioFileSelectableRow(
+    item: LocalMp3Item,
+    isSelected: Boolean,
+    canSelectMore: Boolean,
+    testTag: String,
+    onToggle: () -> Unit,
+    modifier: Modifier = Modifier,
+) {
+    val enabled = isSelected || canSelectMore
+    val formatBadge = item.displayName.substringAfterLast('.', "AUDIO").uppercase(Locale.ROOT).take(4)
+    val metaParts = listOf(
+        formatBadge,
+        item.folderName,
+        formatDurationShort(item.durationMs),
+        formatFileSizeShort(item.sizeBytes),
+    ).filter { it.isNotBlank() }.joinToString(" • ")
+
+    Row(
+        modifier = modifier
+            .fillMaxWidth()
+            .tvFocusHighlight(RoundedCornerShape(10.dp))
+            .clip(RoundedCornerShape(10.dp))
+            .background(if (isSelected) Color(0xFF194284) else Color(0xFF0A1D47))
+            .border(1.dp, HudBorderCyan.copy(alpha = 0.45f), RoundedCornerShape(10.dp))
+            .clickable(enabled = enabled, onClick = onToggle)
+            .padding(horizontal = 12.dp, vertical = 10.dp)
+            .testTag(testTag),
+        verticalAlignment = Alignment.CenterVertically,
+        horizontalArrangement = Arrangement.spacedBy(10.dp),
+    ) {
+        Box(
+            modifier = Modifier
+                .size(26.dp)
+                .clip(CircleShape)
+                .background(if (isSelected) SuccessGreen else Color(0xFF142D61))
+                .border(
+                    1.dp,
+                    if (isSelected) SuccessGreen else HudBorderCyan.copy(alpha = 0.6f),
+                    CircleShape,
+                ),
+            contentAlignment = Alignment.Center,
+        ) {
+            if (isSelected) {
+                Icon(
+                    imageVector = Icons.Filled.Check,
+                    contentDescription = null,
+                    tint = Color(0xFF041D12),
+                    modifier = Modifier.size(16.dp),
+                )
+            } else {
+                Icon(
+                    imageVector = Icons.Filled.MusicNote,
+                    contentDescription = null,
+                    tint = TextCyanLabel,
+                    modifier = Modifier.size(14.dp),
+                )
+            }
+        }
+        Column(modifier = Modifier.weight(1f)) {
+            Text(
+                text = item.displayName,
+                color = if (isSelected) SuccessGreen else TextWhiteDigit,
+                fontWeight = FontWeight.Bold,
+                fontSize = 13.sp,
+                maxLines = 1,
+                overflow = TextOverflow.Ellipsis,
+            )
+            Text(
+                text = metaParts,
+                color = TextMutedBlue,
+                fontFamily = JetBrainsMonoFontFamily,
+                fontSize = 10.sp,
+                maxLines = 1,
+                overflow = TextOverflow.Ellipsis,
+            )
         }
     }
 }

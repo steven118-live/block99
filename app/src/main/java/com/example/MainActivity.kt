@@ -184,19 +184,22 @@ private fun GameScreen(
     }
     val fileManagerChooserTitle = androidx.compose.ui.res.stringResource(R.string.tv_mp3_system_picker)
     val launchSystemMp3Picker: () -> Unit = {
-        val openDocIntent = Intent(Intent.ACTION_OPEN_DOCUMENT).apply {
+        val getContentIntent = Intent(Intent.ACTION_GET_CONTENT).apply {
             addCategory(Intent.CATEGORY_OPENABLE)
             type = "audio/*"
             putExtra(Intent.EXTRA_MIME_TYPES, SUPPORTED_AUDIO_MIME_TYPES)
             putExtra(Intent.EXTRA_ALLOW_MULTIPLE, true)
-            // Keep cloud storage providers (Google Drive, OneDrive, NAS, etc.) visible in File Manager
             addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION)
         }
-        try {
-            fileManagerLauncher.launch(openDocIntent)
-        } catch (_: ActivityNotFoundException) {
-            // Fall back to File Manager / Cloud Drive chooser via ACTION_GET_CONTENT
-            val getContentIntent = Intent(Intent.ACTION_GET_CONTENT).apply {
+        if (isTv) {
+            // On Android TV, show installed File Managers & Cloud Drive apps via chooser instead of bare DocumentsUI
+            try {
+                fileManagerLauncher.launch(Intent.createChooser(getContentIntent, fileManagerChooserTitle))
+            } catch (_: ActivityNotFoundException) {
+                showTvMp3Browser = true
+            }
+        } else {
+            val openDocIntent = Intent(Intent.ACTION_OPEN_DOCUMENT).apply {
                 addCategory(Intent.CATEGORY_OPENABLE)
                 type = "audio/*"
                 putExtra(Intent.EXTRA_MIME_TYPES, SUPPORTED_AUDIO_MIME_TYPES)
@@ -204,9 +207,13 @@ private fun GameScreen(
                 addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION)
             }
             try {
-                fileManagerLauncher.launch(Intent.createChooser(getContentIntent, fileManagerChooserTitle))
+                fileManagerLauncher.launch(openDocIntent)
             } catch (_: ActivityNotFoundException) {
-                showTvMp3Browser = true
+                try {
+                    fileManagerLauncher.launch(Intent.createChooser(getContentIntent, fileManagerChooserTitle))
+                } catch (_: ActivityNotFoundException) {
+                    showTvMp3Browser = true
+                }
             }
         }
     }
@@ -233,6 +240,7 @@ private fun GameScreen(
     }
 
     val hasBlockingModal = showLeaderboard || showPlaylistEditor || showPlayerRosterEditor || showTvMp3Browser
+    val anyOverlayOpen = hasBlockingModal || snapshot.phase != GamePhase.PLAYING
     val latestPhase by rememberUpdatedState(snapshot.phase)
     val latestHasBlockingModal by rememberUpdatedState(hasBlockingModal)
 
@@ -401,7 +409,8 @@ private fun GameScreen(
                             onOpenLeaderboard = vm::openLeaderboard,
                             onToggleMusic = vm::toggleMusic,
                             onToggleSfx = vm::toggleSfx,
-                            onHoldClick = if (snapshot.phase == GamePhase.PLAYING) vm::hold else null,
+                            onHoldClick = if (snapshot.phase == GamePhase.PLAYING && !anyOverlayOpen) vm::hold else null,
+                            interactive = !anyOverlayOpen,
                             modifier = Modifier
                                 .fillMaxHeight()
                                 .width(216.dp),

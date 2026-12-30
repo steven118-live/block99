@@ -21,9 +21,9 @@ import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.Backspace
-import androidx.compose.material.icons.filled.Add
+import androidx.compose.material.icons.automirrored.filled.KeyboardArrowLeft
+import androidx.compose.material.icons.automirrored.filled.KeyboardArrowRight
 import androidx.compose.material.icons.filled.Check
-import androidx.compose.material.icons.filled.Remove
 import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.Icon
@@ -34,6 +34,7 @@ import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -42,6 +43,11 @@ import androidx.compose.ui.focus.FocusRequester
 import androidx.compose.ui.focus.focusRequester
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.input.key.Key
+import androidx.compose.ui.input.key.KeyEventType
+import androidx.compose.ui.input.key.key
+import androidx.compose.ui.input.key.onPreviewKeyEvent
+import androidx.compose.ui.input.key.type
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.font.FontWeight
@@ -65,10 +71,10 @@ import com.example.ui.theme.TextMutedBlue
 import com.example.ui.theme.TextWhiteDigit
 
 /**
- * Rock-solid, zero-jitter numeric control for Android TV D-pad navigation.
- * Avoids mounting an active BasicTextField / IME session inside verticalScroll on TV focus,
- * completely eliminating the viewport resize / bringIntoView jitter loop.
- * Users can step with −/+ directly or press OK on the value box to open a clean remote keypad dialog.
+ * Single-focus, zero-jitter numeric field designed for Android TV D-pad remotes:
+ * - Press Left / Right on the remote to decrement / increment directly (supports hold-repeat).
+ * - Press OK / Enter to open the clean built-in numeric keypad dialog.
+ * - Press Up / Down to move cleanly between adjacent setting rows without extra stops or IME jitter.
  */
 @Composable
 fun TvNumericStepperField(
@@ -82,6 +88,8 @@ fun TvNumericStepperField(
     modifier: Modifier = Modifier,
 ) {
     var showKeypad by remember { mutableStateOf(false) }
+    val latestValue by rememberUpdatedState(value)
+    val latestOnCommit by rememberUpdatedState(onValueCommit)
 
     Column(
         modifier = modifier.fillMaxWidth(),
@@ -94,45 +102,46 @@ fun TvNumericStepperField(
             maxLines = 1,
             overflow = TextOverflow.Ellipsis,
         )
-        Row(
-            modifier = Modifier.fillMaxWidth(),
-            horizontalArrangement = Arrangement.spacedBy(6.dp),
-            verticalAlignment = Alignment.CenterVertically,
-        ) {
-            Box(
-                modifier = Modifier
-                    .size(48.dp)
-                    .tvFocusHighlight(RoundedCornerShape(10.dp))
-                    .clip(RoundedCornerShape(10.dp))
-                    .background(Color(0xFF0A1D47))
-                    .border(1.4.dp, HudBorderCyan.copy(alpha = 0.7f), RoundedCornerShape(10.dp))
-                    .clickable(enabled = value > minValue) {
-                        onValueCommit((value - step).coerceIn(minValue, maxValue))
+        Box(
+            modifier = Modifier
+                .fillMaxWidth()
+                .height(50.dp)
+                .tvFocusHighlight(RoundedCornerShape(10.dp))
+                .onPreviewKeyEvent { event ->
+                    if (event.type != KeyEventType.KeyDown) return@onPreviewKeyEvent false
+                    when (event.key) {
+                        Key.DirectionLeft -> {
+                            val next = (latestValue - step).coerceIn(minValue, maxValue)
+                            if (next != latestValue) latestOnCommit(next)
+                            true
+                        }
+                        Key.DirectionRight -> {
+                            val next = (latestValue + step).coerceIn(minValue, maxValue)
+                            if (next != latestValue) latestOnCommit(next)
+                            true
+                        }
+                        else -> false
                     }
-                    .testTag("${testTag}_minus"),
-                contentAlignment = Alignment.Center,
+                }
+                .clip(RoundedCornerShape(10.dp))
+                .background(Color(0xFF0A1D47))
+                .border(1.dp, HudBorderCyan.copy(alpha = 0.45f), RoundedCornerShape(10.dp))
+                .clickable { showKeypad = true }
+                .padding(horizontal = 12.dp)
+                .testTag(testTag),
+            contentAlignment = Alignment.Center,
+        ) {
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.SpaceBetween,
+                verticalAlignment = Alignment.CenterVertically,
             ) {
                 Icon(
-                    imageVector = Icons.Filled.Remove,
-                    contentDescription = label,
-                    tint = if (value > minValue) TextCyanLabel else TextMutedBlue.copy(alpha = 0.35f),
+                    imageVector = Icons.AutoMirrored.Filled.KeyboardArrowLeft,
+                    contentDescription = null,
+                    tint = if (value > minValue) TextCyanLabel else TextMutedBlue.copy(alpha = 0.3f),
                     modifier = Modifier.size(22.dp),
                 )
-            }
-
-            Box(
-                modifier = Modifier
-                    .weight(1f)
-                    .height(48.dp)
-                    .tvFocusHighlight(RoundedCornerShape(10.dp))
-                    .clip(RoundedCornerShape(10.dp))
-                    .background(Color(0xFF0A1D47))
-                    .border(1.4.dp, HudBorderCyan.copy(alpha = 0.7f), RoundedCornerShape(10.dp))
-                    .clickable { showKeypad = true }
-                    .padding(horizontal = 12.dp)
-                    .testTag(testTag),
-                contentAlignment = Alignment.Center,
-            ) {
                 Column(horizontalAlignment = Alignment.CenterHorizontally) {
                     Text(
                         text = value.toString(),
@@ -143,32 +152,17 @@ fun TvNumericStepperField(
                         maxLines = 1,
                     )
                     Text(
-                        text = stringResource(R.string.tv_keypad_edit_hint),
+                        text = stringResource(R.string.tv_keypad_lr_hint),
                         color = TextMutedBlue,
                         fontSize = 9.sp,
                         maxLines = 1,
                         overflow = TextOverflow.Ellipsis,
                     )
                 }
-            }
-
-            Box(
-                modifier = Modifier
-                    .size(48.dp)
-                    .tvFocusHighlight(RoundedCornerShape(10.dp))
-                    .clip(RoundedCornerShape(10.dp))
-                    .background(Color(0xFF0A1D47))
-                    .border(1.4.dp, HudBorderCyan.copy(alpha = 0.7f), RoundedCornerShape(10.dp))
-                    .clickable(enabled = value < maxValue) {
-                        onValueCommit((value + step).coerceIn(minValue, maxValue))
-                    }
-                    .testTag("${testTag}_plus"),
-                contentAlignment = Alignment.Center,
-            ) {
                 Icon(
-                    imageVector = Icons.Filled.Add,
-                    contentDescription = label,
-                    tint = if (value < maxValue) TextCyanLabel else TextMutedBlue.copy(alpha = 0.35f),
+                    imageVector = Icons.AutoMirrored.Filled.KeyboardArrowRight,
+                    contentDescription = null,
+                    tint = if (value < maxValue) TextCyanLabel else TextMutedBlue.copy(alpha = 0.3f),
                     modifier = Modifier.size(22.dp),
                 )
             }
@@ -244,7 +238,7 @@ private fun TvNumericKeypadDialog(
                         .height(52.dp)
                         .clip(RoundedCornerShape(12.dp))
                         .background(Color(0xFF0A1D47))
-                        .border(1.6.dp, GoldRank.copy(alpha = 0.85f), RoundedCornerShape(12.dp)),
+                        .border(1.4.dp, HudBorderCyan.copy(alpha = 0.65f), RoundedCornerShape(12.dp)),
                     contentAlignment = Alignment.Center,
                 ) {
                     Text(
@@ -283,7 +277,7 @@ private fun TvNumericKeypadDialog(
                                     .tvFocusHighlight(RoundedCornerShape(10.dp))
                                     .clip(RoundedCornerShape(10.dp))
                                     .background(Color(0xFF14316B))
-                                    .border(1.2.dp, HudBorderCyan.copy(alpha = 0.6f), RoundedCornerShape(10.dp))
+                                    .border(1.dp, HudBorderCyan.copy(alpha = 0.45f), RoundedCornerShape(10.dp))
                                     .clickable {
                                         val next = (if (draft == "0") digit else draft + digit).take(maxDigits)
                                         draft = next
@@ -314,7 +308,7 @@ private fun TvNumericKeypadDialog(
                             .tvFocusHighlight(RoundedCornerShape(10.dp))
                             .clip(RoundedCornerShape(10.dp))
                             .background(Color(0xFF2B1020))
-                            .border(1.2.dp, HudBorderCyan.copy(alpha = 0.5f), RoundedCornerShape(10.dp))
+                            .border(1.dp, HudBorderCyan.copy(alpha = 0.45f), RoundedCornerShape(10.dp))
                             .clickable { draft = "" },
                         contentAlignment = Alignment.Center,
                     ) {
@@ -333,7 +327,7 @@ private fun TvNumericKeypadDialog(
                             .tvFocusHighlight(RoundedCornerShape(10.dp))
                             .clip(RoundedCornerShape(10.dp))
                             .background(Color(0xFF14316B))
-                            .border(1.2.dp, HudBorderCyan.copy(alpha = 0.6f), RoundedCornerShape(10.dp))
+                            .border(1.dp, HudBorderCyan.copy(alpha = 0.45f), RoundedCornerShape(10.dp))
                             .clickable {
                                 if (draft != "0" && draft.length < maxDigits) {
                                     draft += "0"
@@ -356,7 +350,7 @@ private fun TvNumericKeypadDialog(
                             .tvFocusHighlight(RoundedCornerShape(10.dp))
                             .clip(RoundedCornerShape(10.dp))
                             .background(Color(0xFF14316B))
-                            .border(1.2.dp, HudBorderCyan.copy(alpha = 0.6f), RoundedCornerShape(10.dp))
+                            .border(1.dp, HudBorderCyan.copy(alpha = 0.45f), RoundedCornerShape(10.dp))
                             .clickable {
                                 if (draft.isNotEmpty()) draft = draft.dropLast(1)
                             },
@@ -380,7 +374,7 @@ private fun TvNumericKeypadDialog(
                     OutlinedButton(
                         onClick = onDismiss,
                         shape = RoundedCornerShape(12.dp),
-                        border = BorderStroke(1.2.dp, TextMutedBlue.copy(alpha = 0.55f)),
+                        border = BorderStroke(1.dp, HudBorderCyan.copy(alpha = 0.45f)),
                         contentPadding = PaddingValues(horizontal = 8.dp),
                         modifier = Modifier
                             .weight(1f)

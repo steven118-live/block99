@@ -5,6 +5,7 @@ import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.focusGroup
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -342,8 +343,8 @@ fun ReadyOverlay(
                                 else Brush.horizontalGradient(listOf(Color(0xFF0A1D47), Color(0xFF0A1D47))),
                             )
                             .border(
-                                width = if (selected) 2.dp else 1.dp,
-                                color = if (selected) Color.White.copy(alpha = 0.8f) else HudBorderCyan.copy(alpha = 0.45f),
+                                width = 1.dp,
+                                color = HudBorderCyan.copy(alpha = 0.45f),
                                 shape = RoundedCornerShape(10.dp),
                             )
                             .then(if (mode == GameMode.STAGE) Modifier.focusRequester(readyInitialFocus) else Modifier)
@@ -386,8 +387,8 @@ fun ReadyOverlay(
                                 .clip(RoundedCornerShape(10.dp))
                                 .background(if (active) Color(0xFF1E4C9C) else Color(0xFF0A1D47))
                                 .border(
-                                    width = if (active) 2.dp else 1.dp,
-                                    color = if (active) GoldRank else HudBorderCyan.copy(alpha = 0.45f),
+                                    width = 1.dp,
+                                    color = HudBorderCyan.copy(alpha = 0.45f),
                                     shape = RoundedCornerShape(10.dp),
                                 )
                                 .tvFocusHighlight(RoundedCornerShape(10.dp))
@@ -488,8 +489,8 @@ fun ReadyOverlay(
                                 .clip(RoundedCornerShape(10.dp))
                                 .background(if (active) Color(0xFF1E4C9C) else Color(0xFF0A1D47))
                                 .border(
-                                    width = if (active) 2.dp else 1.dp,
-                                    color = if (active) GoldRank else HudBorderCyan.copy(alpha = 0.45f),
+                                    width = 1.dp,
+                                    color = HudBorderCyan.copy(alpha = 0.45f),
                                     shape = RoundedCornerShape(10.dp),
                                 )
                                 .tvFocusHighlight(RoundedCornerShape(10.dp))
@@ -529,8 +530,8 @@ fun ReadyOverlay(
                                     .clip(RoundedCornerShape(10.dp))
                                     .background(if (active) Color(0xFF1E4C9C) else Color(0xFF0A1D47))
                                     .border(
-                                        width = if (active) 2.dp else 1.dp,
-                                        color = if (active) GoldRank else HudBorderCyan.copy(alpha = 0.45f),
+                                        width = 1.dp,
+                                        color = HudBorderCyan.copy(alpha = 0.45f),
                                         shape = RoundedCornerShape(10.dp),
                                     )
                                     .tvFocusHighlight(RoundedCornerShape(10.dp))
@@ -615,10 +616,10 @@ fun ReadyOverlay(
                 modifier = Modifier
                     .fillMaxWidth()
                     .clip(RoundedCornerShape(12.dp))
-                    .background(if (milestonePopupEnabled) Color(0xFF0A2E3B) else Color(0xFF0A1D47))
+                    .background(if (milestonePopupEnabled) Color(0xFF0E3D36) else Color(0xFF0A1D47))
                     .border(
-                        width = if (milestonePopupEnabled) 1.8.dp else 1.dp,
-                        color = if (milestonePopupEnabled) SuccessGreen else HudBorderCyan.copy(alpha = 0.45f),
+                        width = 1.dp,
+                        color = HudBorderCyan.copy(alpha = 0.45f),
                         shape = RoundedCornerShape(12.dp),
                     )
                     .tvFocusHighlight(RoundedCornerShape(12.dp))
@@ -689,10 +690,10 @@ fun ReadyOverlay(
                 modifier = Modifier
                     .fillMaxWidth()
                     .clip(RoundedCornerShape(12.dp))
-                    .background(if (bonusModeEnabled) Color(0xFF2B2106) else Color(0xFF0A1D47))
+                    .background(if (bonusModeEnabled) Color(0xFF3A2B08) else Color(0xFF0A1D47))
                     .border(
-                        width = if (bonusModeEnabled) 1.8.dp else 1.dp,
-                        color = if (bonusModeEnabled) GoldRank else HudBorderCyan.copy(alpha = 0.45f),
+                        width = 1.dp,
+                        color = HudBorderCyan.copy(alpha = 0.45f),
                         shape = RoundedCornerShape(12.dp),
                     )
                     .tvFocusHighlight(RoundedCornerShape(12.dp))
@@ -1616,6 +1617,7 @@ private fun OverlayBackdrop(content: @Composable () -> Unit) {
         modifier = Modifier
             .fillMaxSize()
             .background(Color(0xC2050D26))
+            .focusGroup()
             .then(if (isTv) Modifier else Modifier.imePadding())
             .padding(16.dp),
         contentAlignment = Alignment.Center,
@@ -1727,10 +1729,10 @@ private fun CustomMusicCard(
         modifier = Modifier
             .fillMaxWidth()
             .clip(RoundedCornerShape(12.dp))
-            .background(if (useCustomPlaylist) Color(0xFF132859) else Color(0xFF0A1D47))
+            .background(if (useCustomPlaylist) Color(0xFF24345E) else Color(0xFF0A1D47))
             .border(
-                width = if (activePlaylist) 1.5.dp else 1.dp,
-                color = if (activePlaylist) GoldRank.copy(alpha = 0.85f) else HudBorderCyan.copy(alpha = 0.45f),
+                width = 1.dp,
+                color = HudBorderCyan.copy(alpha = 0.45f),
                 shape = RoundedCornerShape(12.dp),
             )
             .padding(horizontal = 12.dp, vertical = 8.dp),
@@ -2186,8 +2188,8 @@ private fun LanguageSelectorCard(
                             .clip(RoundedCornerShape(10.dp))
                             .background(if (selected) Color(0xFF1E4C9C) else Color(0xFF081739))
                             .border(
-                                width = if (selected) 1.8.dp else 1.dp,
-                                color = if (selected) GoldRank else HudBorderCyan.copy(alpha = 0.4f),
+                                width = 1.dp,
+                                color = HudBorderCyan.copy(alpha = 0.45f),
                                 shape = RoundedCornerShape(10.dp),
                             )
                             .tvFocusHighlight(RoundedCornerShape(10.dp))

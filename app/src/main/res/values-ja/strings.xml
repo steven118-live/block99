@@ -222,4 +222,9 @@ MP3 / AAC / WAV / M4A / OGG / FLAC を配置するか「ファイル管理」か
     <string name="tv_keypad_cancel">キャンセル</string>
     <string name="tv_keypad_confirm">決定</string>
     <string name="tv_keypad_edit_hint">OK で入力 • − / + で調整</string>
+    <string name="tv_keypad_lr_hint">◀ / ▶ で調整 • OK で直接入力</string>
+    <string name="tv_mp3_tab_all">すべての音楽</string>
+    <string name="tv_mp3_tab_folders">フォルダ</string>
+    <string name="tv_mp3_folder_up">.. 上のフォルダへ</string>
+    <string name="tv_mp3_cloud_tip">ヒント：テレビに Google ドライブや X-plore などの対応アプリがある場合は「ファイル管理」から選択できます。</string>
 </resources>
