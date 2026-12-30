@@ -321,6 +321,7 @@ fun ReadyOverlay(
                                 color = if (selected) Color.White.copy(alpha = 0.8f) else HudBorderCyan.copy(alpha = 0.45f),
                                 shape = RoundedCornerShape(10.dp),
                             )
+                            .tvFocusHighlight(RoundedCornerShape(10.dp))
                             .clickable { onSelectMode(mode) }
                             .testTag("mode_${mode.name.lowercase()}"),
                         contentAlignment = Alignment.Center,
@@ -537,6 +538,7 @@ fun ReadyOverlay(
                         color = if (milestonePopupEnabled) SuccessGreen else HudBorderCyan.copy(alpha = 0.45f),
                         shape = RoundedCornerShape(12.dp),
                     )
+                    .tvFocusHighlight(RoundedCornerShape(12.dp))
                     .clickable { onToggleMilestonePopup(!milestonePopupEnabled) }
                     .padding(horizontal = 12.dp, vertical = 8.dp)
                     .testTag("milestone_popup_toggle"),
@@ -610,6 +612,7 @@ fun ReadyOverlay(
                         color = if (bonusModeEnabled) GoldRank else HudBorderCyan.copy(alpha = 0.45f),
                         shape = RoundedCornerShape(12.dp),
                     )
+                    .tvFocusHighlight(RoundedCornerShape(12.dp))
                     .clickable { onToggleBonusMode(!bonusModeEnabled) }
                     .padding(horizontal = 12.dp, vertical = 8.dp)
                     .testTag("bonus_mode_toggle"),
@@ -810,6 +813,7 @@ fun ReadyOverlay(
                     contentPadding = PaddingValues(horizontal = 12.dp),
                     modifier = Modifier
                         .height(50.dp)
+                        .tvFocusHighlight(RoundedCornerShape(12.dp))
                         .testTag("reset_all_button"),
                 ) {
                     Icon(
@@ -849,6 +853,7 @@ fun ReadyOverlay(
                 modifier = Modifier
                     .fillMaxWidth()
                     .height(48.dp)
+                    .tvFocusHighlight(RoundedCornerShape(12.dp))
                     .testTag("ready_leaderboard_button"),
             ) {
                 Icon(Icons.Filled.EmojiEvents, contentDescription = null, tint = GoldRank, modifier = Modifier.size(18.dp))
@@ -1473,7 +1478,7 @@ private fun NeonModalCard(
     Column(
         modifier = modifier
             .fillMaxWidth()
-            .widthIn(max = 410.dp)
+            .widthIn(max = 460.dp)
             .clip(RoundedCornerShape(18.dp))
             .background(HudNavyFill)
             .border(2.dp, HudBorderCyan, RoundedCornerShape(18.dp))
@@ -1501,6 +1506,7 @@ private fun NeonPrimaryButton(
         contentPadding = PaddingValues(horizontal = 12.dp),
         modifier = modifier
             .height(50.dp)
+            .tvFocusHighlight(RoundedCornerShape(12.dp))
             .clip(RoundedCornerShape(12.dp))
             .background(Brush.horizontalGradient(listOf(PauseCyan, HudBorderBright, PauseBlue))),
     ) {
@@ -1525,7 +1531,9 @@ private fun TogglePillButton(
             1.dp,
             if (active) HudBorderCyan else TextMutedBlue.copy(alpha = 0.35f),
         ),
-        modifier = modifier.height(48.dp),
+        modifier = modifier
+            .height(48.dp)
+            .tvFocusHighlight(RoundedCornerShape(12.dp)),
     ) {
         Icon(
             icon,
@@ -1645,6 +1653,7 @@ private fun CustomMusicCard(
             modifier = Modifier
                 .fillMaxWidth()
                 .height(48.dp)
+                .tvFocusHighlight(RoundedCornerShape(10.dp))
                 .testTag("edit_playlist_button"),
         ) {
             Icon(Icons.Filled.QueueMusic, contentDescription = null, tint = TextCyanLabel, modifier = Modifier.size(18.dp))
@@ -2014,6 +2023,7 @@ private fun LanguageSelectorCard(
                                 color = if (selected) GoldRank else HudBorderCyan.copy(alpha = 0.4f),
                                 shape = RoundedCornerShape(10.dp),
                             )
+                            .tvFocusHighlight(RoundedCornerShape(10.dp))
                             .clickable { onSelectLanguage(tag) }
                             .testTag("lang_chip_${tag.ifBlank { "system" }}"),
                         contentAlignment = Alignment.Center,
@@ -2072,6 +2082,7 @@ private fun PlayerDropdownCard(
                         color = if (expanded) HudBorderBright else HudBorderCyan.copy(alpha = 0.65f),
                         shape = RoundedCornerShape(10.dp),
                     )
+                    .tvFocusHighlight(RoundedCornerShape(10.dp))
                     .clickable { expanded = true }
                     .padding(horizontal = 12.dp)
                     .testTag("player_dropdown_trigger"),
@@ -2186,6 +2197,7 @@ private fun PlayerDropdownCard(
             modifier = Modifier
                 .fillMaxWidth()
                 .height(48.dp)
+                .tvFocusHighlight(RoundedCornerShape(10.dp))
                 .testTag("edit_player_roster_button"),
         ) {
             Icon(Icons.Filled.Group, contentDescription = null, tint = TextCyanLabel, modifier = Modifier.size(18.dp))

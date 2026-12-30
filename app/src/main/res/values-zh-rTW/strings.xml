@@ -194,4 +194,14 @@
     <string name="gameover_mode_single_speed">單一關卡模式（每 %1$d 排加速）%2$s</string>
     <string name="gameover_mode_single_fixed">單一關卡模式（不加速）%1$s</string>
     <string name="roster_default_name_template">玩家%1$d</string>
+
+    <!-- Android TV Support -->
+    <string name="tv_hint_title">遙控器／手把</string>
+    <string name="tv_hint_move">左右移動</string>
+    <string name="tv_hint_rotate">旋轉</string>
+    <string name="tv_hint_soft">加速下降</string>
+    <string name="tv_hint_drop">直落到底</string>
+    <string name="tv_hint_hold">暫存方塊</string>
+    <string name="tv_hint_pause">暫停／繼續</string>
+    <string name="notice_no_file_picker">此裝置未安裝檔案管理 App，無法選取本機 MP3，內建配樂仍可正常播放。</string>
 </resources>

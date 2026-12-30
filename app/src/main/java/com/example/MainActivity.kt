@@ -1,10 +1,12 @@
 package com.example
 
+import android.content.ActivityNotFoundException
 import android.content.ContextWrapper
 import android.content.res.AssetManager
 import android.content.res.Configuration
 import android.content.res.Resources
 import android.os.Bundle
+import android.view.KeyEvent
 import androidx.activity.ComponentActivity
 import androidx.activity.SystemBarStyle
 import androidx.activity.compose.BackHandler
@@ -14,6 +16,7 @@ import androidx.activity.enableEdgeToEdge
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.WindowInsets
@@ -25,11 +28,14 @@ import androidx.compose.foundation.layout.safeDrawing
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.layout.windowInsetsPadding
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.verticalScroll
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
@@ -65,11 +71,18 @@ import com.example.ui.game.PauseOverlay
 import com.example.ui.game.PlayerRosterEditorOverlay
 import com.example.ui.game.PlaylistEditorOverlay
 import com.example.ui.game.ReadyOverlay
+import com.example.ui.game.SideLeftTouchControls
+import com.example.ui.game.SideRightTouchControls
 import com.example.ui.game.StageClearOverlay
 import com.example.ui.game.TouchControls
+import com.example.ui.game.TvControlsLegendCard
+import com.example.ui.game.TvHudSidePanel
+import com.example.ui.game.isTelevisionDevice
 import com.example.ui.theme.NeonBlocks99Theme
 
 class MainActivity : ComponentActivity() {
+    private var gameplayKeyHandler: ((KeyEvent) -> Boolean)? = null
+
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
         enableEdgeToEdge(
@@ -78,14 +91,25 @@ class MainActivity : ComponentActivity() {
         )
         setContent {
             NeonBlocks99Theme {
-                GameScreen()
+                GameScreen(
+                    onRegisterKeyHandler = { handler -> gameplayKeyHandler = handler },
+                )
             }
         }
+    }
+
+    override fun dispatchKeyEvent(event: KeyEvent): Boolean {
+        if (gameplayKeyHandler?.invoke(event) == true) {
+            return true
+        }
+        return super.dispatchKeyEvent(event)
     }
 }
 
 @Composable
-private fun GameScreen() {
+private fun GameScreen(
+    onRegisterKeyHandler: (((KeyEvent) -> Boolean)?) -> Unit,
+) {
     val vm: GameViewModel = viewModel(
         factory = viewModelFactory {
             initializer {
@@ -133,7 +157,11 @@ private fun GameScreen() {
         }
     }
     val launchMp3Picker: () -> Unit = {
-        mp3PickerLauncher.launch(arrayOf("audio/mpeg", "audio/mp3", "audio/*"))
+        try {
+            mp3PickerLauncher.launch(arrayOf("audio/mpeg", "audio/mp3", "audio/*"))
+        } catch (_: ActivityNotFoundException) {
+            vm.reportMissingFilePicker()
+        }
     }
 
     // Pause and persist game cleanly when app moves to background
@@ -150,8 +178,102 @@ private fun GameScreen() {
         onDispose { lifecycleOwner.lifecycle.removeObserver(observer) }
     }
 
+    val hasBlockingModal = showLeaderboard || showPlaylistEditor || showPlayerRosterEditor
+    val latestPhase by rememberUpdatedState(snapshot.phase)
+    val latestHasBlockingModal by rememberUpdatedState(hasBlockingModal)
+
+    // Register hardware key listener for Android TV remotes, D-pads, keyboards, and gamepads
+    DisposableEffect(vm) {
+        val handler: (KeyEvent) -> Boolean = { event ->
+            if (event.action != KeyEvent.ACTION_DOWN) {
+                false
+            } else {
+                val modalOpen = latestHasBlockingModal
+                val phase = latestPhase
+                when {
+                    !modalOpen && phase == GamePhase.PAUSED -> when (event.keyCode) {
+                        KeyEvent.KEYCODE_MENU,
+                        KeyEvent.KEYCODE_BUTTON_START,
+                        KeyEvent.KEYCODE_MEDIA_PLAY_PAUSE,
+                        KeyEvent.KEYCODE_P,
+                        -> {
+                            if (event.repeatCount == 0) {
+                                vm.resumeGame()
+                                true
+                            } else {
+                                false
+                            }
+                        }
+                        else -> false
+                    }
+                    !modalOpen && phase == GamePhase.PLAYING -> when (event.keyCode) {
+                        KeyEvent.KEYCODE_DPAD_LEFT, KeyEvent.KEYCODE_A -> {
+                            vm.moveLeft()
+                            true
+                        }
+                        KeyEvent.KEYCODE_DPAD_RIGHT, KeyEvent.KEYCODE_D -> {
+                            vm.moveRight()
+                            true
+                        }
+                        KeyEvent.KEYCODE_DPAD_DOWN, KeyEvent.KEYCODE_S -> {
+                            vm.softDrop()
+                            true
+                        }
+                        KeyEvent.KEYCODE_DPAD_UP,
+                        KeyEvent.KEYCODE_W,
+                        KeyEvent.KEYCODE_BUTTON_Y,
+                        -> {
+                            if (event.repeatCount == 0) {
+                                vm.rotate()
+                            }
+                            true
+                        }
+                        KeyEvent.KEYCODE_DPAD_CENTER,
+                        KeyEvent.KEYCODE_ENTER,
+                        KeyEvent.KEYCODE_NUMPAD_ENTER,
+                        KeyEvent.KEYCODE_SPACE,
+                        KeyEvent.KEYCODE_BUTTON_A,
+                        -> {
+                            if (event.repeatCount == 0) {
+                                vm.hardDrop()
+                            }
+                            true
+                        }
+                        KeyEvent.KEYCODE_BUTTON_L1,
+                        KeyEvent.KEYCODE_BUTTON_R1,
+                        KeyEvent.KEYCODE_BUTTON_X,
+                        KeyEvent.KEYCODE_MEDIA_REWIND,
+                        KeyEvent.KEYCODE_SHIFT_LEFT,
+                        KeyEvent.KEYCODE_C,
+                        -> {
+                            if (event.repeatCount == 0) {
+                                vm.hold()
+                            }
+                            true
+                        }
+                        KeyEvent.KEYCODE_MENU,
+                        KeyEvent.KEYCODE_BUTTON_START,
+                        KeyEvent.KEYCODE_BUTTON_SELECT,
+                        KeyEvent.KEYCODE_MEDIA_PLAY_PAUSE,
+                        KeyEvent.KEYCODE_P,
+                        -> {
+                            if (event.repeatCount == 0) {
+                                vm.pauseGame()
+                            }
+                            true
+                        }
+                        else -> false
+                    }
+                    else -> false
+                }
+            }
+        }
+        onRegisterKeyHandler(handler)
+        onDispose { onRegisterKeyHandler(null) }
+    }
+
     // Pressing the Android back button during active play pauses & saves
-    BackHandler(enabled = snapshot.phase == GamePhase.PLAYING && !showLeaderboard) {
+    BackHandler(enabled = snapshot.phase == GamePhase.PLAYING && !hasBlockingModal) {
         vm.pauseGame()
     }
 
@@ -185,47 +307,90 @@ private fun GameScreen() {
             intensityPulse = snapshot.levelUpPulse,
             isDanger = snapshot.isDanger,
         ) {
-        Box(
+        val isTv = remember(baseContext) { isTelevisionDevice(baseContext) }
+        BoxWithConstraints(
             modifier = Modifier
                 .fillMaxSize()
                 .windowInsetsPadding(WindowInsets.safeDrawing),
             contentAlignment = Alignment.Center,
         ) {
-            Column(
-                modifier = Modifier
-                    .fillMaxSize()
-                    .widthIn(max = 560.dp)
-                    .padding(horizontal = 10.dp, vertical = 6.dp),
-                verticalArrangement = Arrangement.spacedBy(8.dp),
-                horizontalAlignment = Alignment.CenterHorizontally,
-            ) {
-                GameHud(
-                    snapshot = snapshot,
-                    musicEnabled = settings.musicEnabled,
-                    sfxEnabled = settings.sfxEnabled,
-                    useCustomPlaylist = settings.useCustomPlaylist,
-                    playlistCount = playlist.size,
-                    currentTrackIndex = currentTrackIndex,
-                    onTogglePause = vm::togglePause,
-                    onOpenLeaderboard = vm::openLeaderboard,
-                    onToggleMusic = vm::toggleMusic,
-                    onToggleSfx = vm::toggleSfx,
-                )
+            val useWideLayout = isTv || (maxWidth > maxHeight && maxWidth >= 560.dp)
+            val isLargeTabletLandscape = !isTv && maxWidth >= 840.dp && maxHeight >= 560.dp
+            val isPortraitTablet = !useWideLayout && maxWidth >= 600.dp
+
+            if (useWideLayout) {
+                // Symmetric side widths keep the board dead-center on landscape tablets
+                val touchSideWidth = if (isLargeTabletLandscape) 236.dp else 192.dp
+                val touchEnabled = snapshot.phase == GamePhase.PLAYING && !hasBlockingModal
 
                 Row(
                     modifier = Modifier
-                        .weight(1f)
-                        .fillMaxWidth(),
-                    horizontalArrangement = Arrangement.spacedBy(6.dp, Alignment.CenterHorizontally),
-                    verticalAlignment = Alignment.Top,
+                        .fillMaxSize()
+                        .padding(
+                            horizontal = if (isTv) 28.dp else if (isLargeTabletLandscape) 18.dp else 12.dp,
+                            vertical = if (isTv) 18.dp else if (isLargeTabletLandscape) 12.dp else 8.dp,
+                        ),
+                    horizontalArrangement = Arrangement.spacedBy(
+                        space = if (isTv) 20.dp else if (isLargeTabletLandscape) 16.dp else 10.dp,
+                        alignment = Alignment.CenterHorizontally,
+                    ),
+                    verticalAlignment = Alignment.CenterVertically,
                 ) {
-                    MiniPieceCard(
-                        title = "HOLD",
-                        pieces = listOf(snapshot.holdPiece),
-                        dimmed = !snapshot.canHold,
-                        onClick = if (snapshot.phase == GamePhase.PLAYING) vm::hold else null,
-                        modifier = Modifier.width(62.dp),
-                    )
+                    if (isTv) {
+                        // Android TV left HUD (unchanged, D-pad/remote focused)
+                        TvHudSidePanel(
+                            snapshot = snapshot,
+                            musicEnabled = settings.musicEnabled,
+                            sfxEnabled = settings.sfxEnabled,
+                            useCustomPlaylist = settings.useCustomPlaylist,
+                            playlistCount = playlist.size,
+                            currentTrackIndex = currentTrackIndex,
+                            onTogglePause = vm::togglePause,
+                            onOpenLeaderboard = vm::openLeaderboard,
+                            onToggleMusic = vm::toggleMusic,
+                            onToggleSfx = vm::toggleSfx,
+                            onHoldClick = if (snapshot.phase == GamePhase.PLAYING) vm::hold else null,
+                            modifier = Modifier
+                                .fillMaxHeight()
+                                .width(216.dp),
+                        )
+                    } else {
+                        // Landscape tablet left column: compact HUD + anchored left-thumb controls
+                        Column(
+                            modifier = Modifier
+                                .fillMaxHeight()
+                                .width(touchSideWidth),
+                            verticalArrangement = Arrangement.spacedBy(8.dp),
+                            horizontalAlignment = Alignment.CenterHorizontally,
+                        ) {
+                            TvHudSidePanel(
+                                snapshot = snapshot,
+                                musicEnabled = settings.musicEnabled,
+                                sfxEnabled = settings.sfxEnabled,
+                                useCustomPlaylist = settings.useCustomPlaylist,
+                                playlistCount = playlist.size,
+                                currentTrackIndex = currentTrackIndex,
+                                onTogglePause = vm::togglePause,
+                                onOpenLeaderboard = vm::openLeaderboard,
+                                onToggleMusic = vm::toggleMusic,
+                                onToggleSfx = vm::toggleSfx,
+                                onHoldClick = if (snapshot.phase == GamePhase.PLAYING) vm::hold else null,
+                                compactForTouch = true,
+                                showHoldCard = isLargeTabletLandscape,
+                                modifier = Modifier
+                                    .weight(1f)
+                                    .fillMaxWidth(),
+                            )
+                            SideLeftTouchControls(
+                                enabled = touchEnabled,
+                                onMoveLeft = vm::moveLeft,
+                                onMoveRight = vm::moveRight,
+                                onSoftDrop = vm::softDrop,
+                                large = isLargeTabletLandscape,
+                                modifier = Modifier.fillMaxWidth(),
+                            )
+                        }
+                    }
 
                     GameBoardCanvas(
                         snapshot = snapshot,
@@ -239,23 +404,140 @@ private fun GameScreen() {
                         onHardDrop = vm::hardDrop,
                     )
 
-                    MiniPieceCard(
-                        title = "NEXT",
-                        pieces = snapshot.nextQueue.take(3),
-                        modifier = Modifier.width(62.dp),
+                    if (isTv) {
+                        // Android TV right panel: NEXT + remote/gamepad legend (unchanged)
+                        Column(
+                            modifier = Modifier
+                                .fillMaxHeight()
+                                .width(188.dp),
+                            verticalArrangement = Arrangement.spacedBy(10.dp),
+                            horizontalAlignment = Alignment.CenterHorizontally,
+                        ) {
+                            MiniPieceCard(
+                                title = "NEXT",
+                                pieces = snapshot.nextQueue.take(3),
+                                modifier = Modifier.fillMaxWidth(),
+                            )
+                            TvControlsLegendCard()
+                        }
+                    } else {
+                        // Landscape tablet right column: scrollable NEXT (+ HOLD on compact height) + anchored right-thumb controls
+                        Column(
+                            modifier = Modifier
+                                .fillMaxHeight()
+                                .width(touchSideWidth),
+                            verticalArrangement = Arrangement.spacedBy(8.dp),
+                            horizontalAlignment = Alignment.CenterHorizontally,
+                        ) {
+                            Column(
+                                modifier = Modifier
+                                    .weight(1f)
+                                    .fillMaxWidth()
+                                    .verticalScroll(rememberScrollState()),
+                                verticalArrangement = Arrangement.spacedBy(8.dp),
+                                horizontalAlignment = Alignment.CenterHorizontally,
+                            ) {
+                                MiniPieceCard(
+                                    title = "NEXT",
+                                    pieces = snapshot.nextQueue.take(3),
+                                    modifier = Modifier.fillMaxWidth(),
+                                )
+                                if (!isLargeTabletLandscape) {
+                                    MiniPieceCard(
+                                        title = "HOLD",
+                                        pieces = listOf(snapshot.holdPiece),
+                                        dimmed = !snapshot.canHold,
+                                        onClick = if (snapshot.phase == GamePhase.PLAYING) vm::hold else null,
+                                        modifier = Modifier.fillMaxWidth(),
+                                    )
+                                }
+                            }
+                            SideRightTouchControls(
+                                enabled = touchEnabled,
+                                onRotate = vm::rotate,
+                                onHardDrop = vm::hardDrop,
+                                onHold = vm::hold,
+                                large = isLargeTabletLandscape,
+                                modifier = Modifier.fillMaxWidth(),
+                            )
+                        }
+                    }
+                }
+            } else {
+                // Portrait phone & portrait tablet layout
+                val sideCardWidth = if (isPortraitTablet) 92.dp else 62.dp
+                Column(
+                    modifier = Modifier
+                        .fillMaxSize()
+                        .widthIn(max = if (isPortraitTablet) 680.dp else 560.dp)
+                        .padding(
+                            horizontal = if (isPortraitTablet) 16.dp else 10.dp,
+                            vertical = if (isPortraitTablet) 10.dp else 6.dp,
+                        ),
+                    verticalArrangement = Arrangement.spacedBy(8.dp),
+                    horizontalAlignment = Alignment.CenterHorizontally,
+                ) {
+                    GameHud(
+                        snapshot = snapshot,
+                        musicEnabled = settings.musicEnabled,
+                        sfxEnabled = settings.sfxEnabled,
+                        useCustomPlaylist = settings.useCustomPlaylist,
+                        playlistCount = playlist.size,
+                        currentTrackIndex = currentTrackIndex,
+                        onTogglePause = vm::togglePause,
+                        onOpenLeaderboard = vm::openLeaderboard,
+                        onToggleMusic = vm::toggleMusic,
+                        onToggleSfx = vm::toggleSfx,
+                    )
+
+                    Row(
+                        modifier = Modifier
+                            .weight(1f)
+                            .fillMaxWidth(),
+                        horizontalArrangement = Arrangement.spacedBy(
+                            space = if (isPortraitTablet) 12.dp else 6.dp,
+                            alignment = Alignment.CenterHorizontally,
+                        ),
+                        verticalAlignment = Alignment.Top,
+                    ) {
+                        MiniPieceCard(
+                            title = "HOLD",
+                            pieces = listOf(snapshot.holdPiece),
+                            dimmed = !snapshot.canHold,
+                            onClick = if (snapshot.phase == GamePhase.PLAYING) vm::hold else null,
+                            modifier = Modifier.width(sideCardWidth),
+                        )
+
+                        GameBoardCanvas(
+                            snapshot = snapshot,
+                            modifier = Modifier
+                                .fillMaxHeight()
+                                .weight(1f, fill = false),
+                            onTapRotate = vm::rotate,
+                            onMoveLeft = vm::moveLeft,
+                            onMoveRight = vm::moveRight,
+                            onSoftDrop = vm::softDrop,
+                            onHardDrop = vm::hardDrop,
+                        )
+
+                        MiniPieceCard(
+                            title = "NEXT",
+                            pieces = snapshot.nextQueue.take(3),
+                            modifier = Modifier.width(sideCardWidth),
+                        )
+                    }
+
+                    TouchControls(
+                        enabled = snapshot.phase == GamePhase.PLAYING && !hasBlockingModal,
+                        onMoveLeft = vm::moveLeft,
+                        onMoveRight = vm::moveRight,
+                        onSoftDrop = vm::softDrop,
+                        onHardDrop = vm::hardDrop,
+                        onRotate = vm::rotate,
+                        onHold = vm::hold,
+                        modifier = Modifier.padding(bottom = 4.dp),
                     )
                 }
-
-                TouchControls(
-                    enabled = snapshot.phase == GamePhase.PLAYING && !showLeaderboard,
-                    onMoveLeft = vm::moveLeft,
-                    onMoveRight = vm::moveRight,
-                    onSoftDrop = vm::softDrop,
-                    onHardDrop = vm::hardDrop,
-                    onRotate = vm::rotate,
-                    onHold = vm::hold,
-                    modifier = Modifier.padding(bottom = 4.dp),
-                )
             }
 
             when {

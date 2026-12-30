@@ -336,6 +336,13 @@ class GameViewModel(
         _showPlaylistEditor.value = false
     }
 
+    fun reportMissingFilePicker() {
+        _customMusicNotice.value = CustomMusicNotice(
+            resId = R.string.notice_no_file_picker,
+            isError = true,
+        )
+    }
+
     fun setUseCustomPlaylist(enabled: Boolean) {
         viewModelScope.launch {
             preferences.setUseCustomPlaylist(enabled)

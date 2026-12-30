@@ -34,6 +34,7 @@ import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.example.R
@@ -49,7 +50,7 @@ import kotlinx.coroutines.isActive
 import kotlinx.coroutines.launch
 
 /**
- * Prominent mobile arcade controls with clear Chinese labels:
+ * Prominent mobile arcade controls with clear localized labels:
  * Left, Right (auto-repeat on hold), Rotate, and instant Hard Drop, plus compact Hold & Soft Drop.
  */
 @Composable
@@ -152,6 +153,142 @@ fun TouchControls(
     }
 }
 
+/**
+ * Left-thumb arcade touch pad for landscape tablets: Left, Right (auto-repeat) and Soft Drop.
+ */
+@Composable
+fun SideLeftTouchControls(
+    enabled: Boolean,
+    onMoveLeft: () -> Unit,
+    onMoveRight: () -> Unit,
+    onSoftDrop: () -> Unit,
+    modifier: Modifier = Modifier,
+    large: Boolean = false,
+) {
+    val primaryHeight = if (large) 72.dp else 60.dp
+    val secondaryHeight = if (large) 52.dp else 48.dp
+    val iconSize = if (large) 32.dp else 28.dp
+
+    Column(
+        modifier = modifier.fillMaxWidth(),
+        verticalArrangement = Arrangement.spacedBy(8.dp),
+    ) {
+        Row(
+            modifier = Modifier.fillMaxWidth(),
+            horizontalArrangement = Arrangement.spacedBy(8.dp),
+            verticalAlignment = Alignment.CenterVertically,
+        ) {
+            LabeledRepeatButton(
+                icon = Icons.AutoMirrored.Filled.KeyboardArrowLeft,
+                label = stringResource(R.string.ctrl_left),
+                contentDescription = stringResource(R.string.ctrl_left_cd),
+                enabled = enabled,
+                repeatDelayMs = 140L,
+                repeatIntervalMs = 50L,
+                onAction = onMoveLeft,
+                buttonHeight = primaryHeight,
+                iconSize = iconSize,
+                modifier = Modifier
+                    .weight(1f)
+                    .testTag("btn_left"),
+            )
+            LabeledRepeatButton(
+                icon = Icons.AutoMirrored.Filled.KeyboardArrowRight,
+                label = stringResource(R.string.ctrl_right),
+                contentDescription = stringResource(R.string.ctrl_right_cd),
+                enabled = enabled,
+                repeatDelayMs = 140L,
+                repeatIntervalMs = 50L,
+                onAction = onMoveRight,
+                buttonHeight = primaryHeight,
+                iconSize = iconSize,
+                modifier = Modifier
+                    .weight(1f)
+                    .testTag("btn_right"),
+            )
+        }
+
+        CompactSecondaryRepeatButton(
+            icon = Icons.Filled.KeyboardArrowDown,
+            label = stringResource(R.string.ctrl_soft_drop),
+            contentDescription = stringResource(R.string.ctrl_soft_drop_cd),
+            enabled = enabled,
+            onAction = onSoftDrop,
+            buttonHeight = secondaryHeight,
+            modifier = Modifier
+                .fillMaxWidth()
+                .testTag("btn_soft_drop"),
+        )
+    }
+}
+
+/**
+ * Right-thumb arcade touch pad for landscape tablets: Rotate, Hard Drop, and Hold.
+ */
+@Composable
+fun SideRightTouchControls(
+    enabled: Boolean,
+    onRotate: () -> Unit,
+    onHardDrop: () -> Unit,
+    onHold: () -> Unit,
+    modifier: Modifier = Modifier,
+    large: Boolean = false,
+) {
+    val primaryHeight = if (large) 72.dp else 60.dp
+    val secondaryHeight = if (large) 52.dp else 48.dp
+    val iconSize = if (large) 32.dp else 28.dp
+
+    Column(
+        modifier = modifier.fillMaxWidth(),
+        verticalArrangement = Arrangement.spacedBy(8.dp),
+    ) {
+        Row(
+            modifier = Modifier.fillMaxWidth(),
+            horizontalArrangement = Arrangement.spacedBy(8.dp),
+            verticalAlignment = Alignment.CenterVertically,
+        ) {
+            LabeledActionButton(
+                icon = Icons.Filled.RotateRight,
+                label = stringResource(R.string.ctrl_rotate),
+                contentDescription = stringResource(R.string.ctrl_rotate_cd),
+                enabled = enabled,
+                style = ButtonStyle.ROTATE,
+                onClick = onRotate,
+                buttonHeight = primaryHeight,
+                iconSize = iconSize,
+                modifier = Modifier
+                    .weight(1f)
+                    .testTag("btn_rotate"),
+            )
+            LabeledActionButton(
+                icon = Icons.Filled.KeyboardDoubleArrowDown,
+                label = stringResource(R.string.ctrl_hard_drop),
+                contentDescription = stringResource(R.string.ctrl_hard_drop_cd),
+                enabled = enabled,
+                style = ButtonStyle.HARD_DROP,
+                onClick = onHardDrop,
+                buttonHeight = primaryHeight,
+                iconSize = iconSize,
+                modifier = Modifier
+                    .weight(1f)
+                    .testTag("btn_hard_drop"),
+            )
+        }
+
+        CompactSecondaryButton(
+            icon = Icons.Filled.SwapHoriz,
+            label = stringResource(R.string.ctrl_hold),
+            contentDescription = stringResource(R.string.ctrl_hold_cd),
+            enabled = enabled,
+            onClick = onHold,
+            buttonHeight = secondaryHeight,
+            modifier = Modifier
+                .fillMaxWidth()
+                .testTag("btn_hold"),
+        )
+    }
+}
+
 private enum class ButtonStyle { ROTATE, HARD_DROP }
 
 @Composable
@@ -164,13 +301,15 @@ private fun LabeledRepeatButton(
     repeatIntervalMs: Long,
     onAction: () -> Unit,
     modifier: Modifier = Modifier,
+    buttonHeight: Dp = 60.dp,
+    iconSize: Dp = 28.dp,
 ) {
     val scope = rememberCoroutineScope()
     val shape = RoundedCornerShape(14.dp)
 
     Box(
         modifier = modifier
-            .height(60.dp)
+            .height(buttonHeight)
             .clip(shape)
             .background(
                 Brush.verticalGradient(
@@ -212,7 +351,7 @@ private fun LabeledRepeatButton(
                 imageVector = icon,
                 contentDescription = contentDescription,
                 tint = if (enabled) HudBorderBright else HudBorderCyan.copy(alpha = 0.35f),
-                modifier = Modifier.size(28.dp),
+                modifier = Modifier.size(iconSize),
             )
             Text(
                 text = label,
@@ -234,6 +373,8 @@ private fun LabeledActionButton(
     style: ButtonStyle,
     onClick: () -> Unit,
     modifier: Modifier = Modifier,
+    buttonHeight: Dp = 60.dp,
+    iconSize: Dp = 28.dp,
 ) {
     val shape = RoundedCornerShape(14.dp)
     val isDrop = style == ButtonStyle.HARD_DROP
@@ -255,7 +396,7 @@ private fun LabeledActionButton(
 
     Box(
         modifier = modifier
-            .height(60.dp)
+            .height(buttonHeight)
             .then(
                 if (enabled) {
                     Modifier.shadow(
@@ -285,7 +426,7 @@ private fun LabeledActionButton(
                 imageVector = icon,
                 contentDescription = contentDescription,
                 tint = fgColor,
-                modifier = Modifier.size(28.dp),
+                modifier = Modifier.size(iconSize),
             )
             Text(
                 text = label,
@@ -306,13 +447,14 @@ private fun CompactSecondaryRepeatButton(
     enabled: Boolean,
     onAction: () -> Unit,
     modifier: Modifier = Modifier,
+    buttonHeight: Dp = 48.dp,
 ) {
     val scope = rememberCoroutineScope()
     val shape = RoundedCornerShape(10.dp)
 
     Box(
         modifier = modifier
-            .height(48.dp)
+            .height(buttonHeight)
             .clip(shape)
             .background(HudNavyFill.copy(alpha = 0.9f))
             .border(
@@ -371,12 +513,13 @@ private fun CompactSecondaryButton(
     enabled: Boolean,
     onClick: () -> Unit,
     modifier: Modifier = Modifier,
+    buttonHeight: Dp = 48.dp,
 ) {
     val shape = RoundedCornerShape(10.dp)
 
     Box(
         modifier = modifier
-            .height(48.dp)
+            .height(buttonHeight)
             .clip(shape)
             .background(HudNavyFill.copy(alpha = 0.9f))
             .border(

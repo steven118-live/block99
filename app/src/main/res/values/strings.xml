@@ -194,4 +194,14 @@
     <string name="gameover_mode_single_speed">Single Stage (Speed every %1$dL)%2$s</string>
     <string name="gameover_mode_single_fixed">Single Stage (Fixed Speed)%1$s</string>
     <string name="roster_default_name_template">Player %1$d</string>
+
+    <!-- Android TV Support -->
+    <string name="tv_hint_title">Remote / Pad</string>
+    <string name="tv_hint_move">Move</string>
+    <string name="tv_hint_rotate">Rotate</string>
+    <string name="tv_hint_soft">Soft Drop</string>
+    <string name="tv_hint_drop">Hard Drop</string>
+    <string name="tv_hint_hold">Hold</string>
+    <string name="tv_hint_pause">Pause</string>
+    <string name="notice_no_file_picker">No file manager found on this device. Built-in music continues normally.</string>
 </resources>

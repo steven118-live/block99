@@ -194,4 +194,14 @@
     <string name="gameover_mode_single_speed">단일 스테이지 (%1$d줄마다 가속)%2$s</string>
     <string name="gameover_mode_single_fixed">단일 스테이지 (고정 속도)%1$s</string>
     <string name="roster_default_name_template">플레이어 %1$d</string>
+
+    <!-- Android TV Support -->
+    <string name="tv_hint_title">리모컨／패드</string>
+    <string name="tv_hint_move">좌우 이동</string>
+    <string name="tv_hint_rotate">회전</string>
+    <string name="tv_hint_soft">빠른 내림</string>
+    <string name="tv_hint_drop">바로내림</string>
+    <string name="tv_hint_hold">보관</string>
+    <string name="tv_hint_pause">일시정지</string>
+    <string name="notice_no_file_picker">파일 관리 앱이 없어 MP3를 선택할 수 없습니다. 기본 배경음은 정상 재생됩니다.</string>
 </resources>

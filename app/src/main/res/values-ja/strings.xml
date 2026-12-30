@@ -194,4 +194,14 @@
     <string name="gameover_mode_single_speed">シングルモード（%1$d列ごと加速）%2$s</string>
     <string name="gameover_mode_single_fixed">シングルモード（固定速度）%1$s</string>
     <string name="roster_default_name_template">プレイヤー%1$d</string>
+
+    <!-- Android TV Support -->
+    <string name="tv_hint_title">リモコン／パッド</string>
+    <string name="tv_hint_move">左右移動</string>
+    <string name="tv_hint_rotate">回転</string>
+    <string name="tv_hint_soft">高速落下</string>
+    <string name="tv_hint_drop">急降下</string>
+    <string name="tv_hint_hold">ホールド</string>
+    <string name="tv_hint_pause">一時停止</string>
+    <string name="notice_no_file_picker">ファイル管理アプリが見つかりません。内蔵BGMは通常どおり再生できます。</string>
 </resources>
