@@ -209,12 +209,12 @@
     <string name="tv_mp3_browser_slots">選択中 %1$d 曲 • 残り %2$d 枠</string>
     <string name="tv_mp3_rescan">再スキャン</string>
     <string name="tv_mp3_system_picker">ファイル管理</string>
-    <string name="tv_mp3_permission_prompt">音声アクセスを許可すると Music・Download・USB の MP3/AAC/WAV/M4A/OGG/FLAC を検索できます。クラウドは「ファイル管理」を利用してください。</string>
-    <string name="tv_mp3_permission_denied">音声アクセスが許可されていません。許可してスキャンするか「ファイル管理」をお試しください。</string>
+    <string name="tv_mp3_permission_prompt">音声アクセスを許可すると「すべての音楽」または「フォルダ」から MP3/AAC/WAV/M4A/OGG/FLAC を選べます。</string>
+    <string name="tv_mp3_permission_denied">音声アクセスが許可されていません。許可して本機・USB の音楽フォルダを参照してください。</string>
     <string name="tv_mp3_grant_permission">音楽スキャンを許可</string>
     <string name="tv_mp3_scanning">音楽ファイルを検索中…</string>
     <string name="tv_mp3_empty_hint">音楽ファイルが見つかりません。
-MP3 / AAC / WAV / M4A / OGG / FLAC を配置するか「ファイル管理」からクラウドを選択してください。</string>
+MP3 / AAC / WAV / M4A / OGG / FLAC を配置してから「再スキャン」を押してください。</string>
     <string name="tv_mp3_cancel">キャンセル</string>
     <string name="tv_mp3_add_selected">選択を追加 (%1$d)</string>
     <string name="tv_keypad_range_hint">範囲: %1$d ~ %2$d</string>

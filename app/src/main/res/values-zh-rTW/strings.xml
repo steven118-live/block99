@@ -209,12 +209,12 @@
     <string name="tv_mp3_browser_slots">已選 %1$d 首 • 尚可加入 %2$d 首</string>
     <string name="tv_mp3_rescan">重新掃描</string>
     <string name="tv_mp3_system_picker">檔案總管</string>
-    <string name="tv_mp3_permission_prompt">請允許讀取音訊檔案，即可瀏覽 Music、Download 與 USB 的 MP3/AAC/WAV/M4A/OGG/FLAC，或使用「檔案總管」存取雲端硬碟。</string>
-    <string name="tv_mp3_permission_denied">尚未取得音訊讀取權限。請重新授權以掃描本機音樂，或改用「檔案總管」。</string>
+    <string name="tv_mp3_permission_prompt">請允許讀取音訊檔案，即可在「全部音樂」或「資料夾瀏覽」中選取 MP3／AAC／WAV／M4A／OGG／FLAC。</string>
+    <string name="tv_mp3_permission_denied">尚未取得音訊讀取權限，請重新授權以掃描並瀏覽本機與 USB 音樂資料夾。</string>
     <string name="tv_mp3_grant_permission">授權搜尋音樂</string>
     <string name="tv_mp3_scanning">正在掃描音樂檔案…</string>
     <string name="tv_mp3_empty_hint">尚未找到音樂檔案。
-請將 MP3、AAC、WAV、M4A、OGG 或 FLAC 放入 Music、Download 或 USB，或點「檔案總管」從雲端硬碟選取。</string>
+請將 MP3、AAC、WAV、M4A、OGG 或 FLAC 放入 Music、Download 或 USB 後，按「重新掃描」。</string>
     <string name="tv_mp3_cancel">取消</string>
     <string name="tv_mp3_add_selected">加入已選 (%1$d)</string>
     <string name="tv_keypad_range_hint">有效範圍：%1$d ~ %2$d</string>

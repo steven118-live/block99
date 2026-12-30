@@ -337,6 +337,7 @@ fun ReadyOverlay(
                         modifier = Modifier
                             .weight(1f)
                             .height(48.dp)
+                            .tvFocusHighlight(RoundedCornerShape(10.dp))
                             .clip(RoundedCornerShape(10.dp))
                             .background(
                                 if (selected) Brush.horizontalGradient(listOf(PauseCyan, PauseBlue))
@@ -348,7 +349,6 @@ fun ReadyOverlay(
                                 shape = RoundedCornerShape(10.dp),
                             )
                             .then(if (mode == GameMode.STAGE) Modifier.focusRequester(readyInitialFocus) else Modifier)
-                            .tvFocusHighlight(RoundedCornerShape(10.dp))
                             .clickable { onSelectMode(mode) }
                             .testTag("mode_${mode.name.lowercase()}"),
                         contentAlignment = Alignment.Center,
@@ -384,6 +384,7 @@ fun ReadyOverlay(
                             modifier = Modifier
                                 .weight(1f)
                                 .height(48.dp)
+                                .tvFocusHighlight(RoundedCornerShape(10.dp))
                                 .clip(RoundedCornerShape(10.dp))
                                 .background(if (active) Color(0xFF1E4C9C) else Color(0xFF0A1D47))
                                 .border(
@@ -391,7 +392,6 @@ fun ReadyOverlay(
                                     color = HudBorderCyan.copy(alpha = 0.45f),
                                     shape = RoundedCornerShape(10.dp),
                                 )
-                                .tvFocusHighlight(RoundedCornerShape(10.dp))
                                 .clickable {
                                     customTargetDraft = ""
                                     onSelectStageTarget(preset)
@@ -486,6 +486,7 @@ fun ReadyOverlay(
                             modifier = Modifier
                                 .weight(1f)
                                 .height(48.dp)
+                                .tvFocusHighlight(RoundedCornerShape(10.dp))
                                 .clip(RoundedCornerShape(10.dp))
                                 .background(if (active) Color(0xFF1E4C9C) else Color(0xFF0A1D47))
                                 .border(
@@ -493,7 +494,6 @@ fun ReadyOverlay(
                                     color = HudBorderCyan.copy(alpha = 0.45f),
                                     shape = RoundedCornerShape(10.dp),
                                 )
-                                .tvFocusHighlight(RoundedCornerShape(10.dp))
                                 .clickable { onToggleSingleSpeedUp(isSpeedUp) }
                                 .testTag(if (isSpeedUp) "single_speed_on" else "single_speed_off"),
                             contentAlignment = Alignment.Center,
@@ -527,6 +527,7 @@ fun ReadyOverlay(
                                 modifier = Modifier
                                     .weight(1f)
                                     .height(48.dp)
+                                    .tvFocusHighlight(RoundedCornerShape(10.dp))
                                     .clip(RoundedCornerShape(10.dp))
                                     .background(if (active) Color(0xFF1E4C9C) else Color(0xFF0A1D47))
                                     .border(
@@ -534,7 +535,6 @@ fun ReadyOverlay(
                                         color = HudBorderCyan.copy(alpha = 0.45f),
                                         shape = RoundedCornerShape(10.dp),
                                     )
-                                    .tvFocusHighlight(RoundedCornerShape(10.dp))
                                     .clickable {
                                         customSpeedStepDraft = ""
                                         onSelectSingleSpeedStep(preset)
@@ -615,6 +615,7 @@ fun ReadyOverlay(
             Row(
                 modifier = Modifier
                     .fillMaxWidth()
+                    .tvFocusHighlight(RoundedCornerShape(12.dp))
                     .clip(RoundedCornerShape(12.dp))
                     .background(if (milestonePopupEnabled) Color(0xFF0E3D36) else Color(0xFF0A1D47))
                     .border(
@@ -622,7 +623,6 @@ fun ReadyOverlay(
                         color = HudBorderCyan.copy(alpha = 0.45f),
                         shape = RoundedCornerShape(12.dp),
                     )
-                    .tvFocusHighlight(RoundedCornerShape(12.dp))
                     .clickable { onToggleMilestonePopup(!milestonePopupEnabled) }
                     .padding(horizontal = 12.dp, vertical = 8.dp)
                     .testTag("milestone_popup_toggle"),
@@ -689,6 +689,7 @@ fun ReadyOverlay(
             Row(
                 modifier = Modifier
                     .fillMaxWidth()
+                    .tvFocusHighlight(RoundedCornerShape(12.dp))
                     .clip(RoundedCornerShape(12.dp))
                     .background(if (bonusModeEnabled) Color(0xFF3A2B08) else Color(0xFF0A1D47))
                     .border(
@@ -696,7 +697,6 @@ fun ReadyOverlay(
                         color = HudBorderCyan.copy(alpha = 0.45f),
                         shape = RoundedCornerShape(12.dp),
                     )
-                    .tvFocusHighlight(RoundedCornerShape(12.dp))
                     .clickable { onToggleBonusMode(!bonusModeEnabled) }
                     .padding(horizontal = 12.dp, vertical = 8.dp)
                     .testTag("bonus_mode_toggle"),
@@ -1262,6 +1262,10 @@ fun PauseOverlay(
                 onToggleUsePlaylist = onToggleUseCustomPlaylist,
                 onEditPlaylist = onEditPlaylist,
             )
+            if (pauseIsTv) {
+                Spacer(modifier = Modifier.height(10.dp))
+                TvControlsLegendCard()
+            }
             Spacer(modifier = Modifier.height(10.dp))
             Row(
                 modifier = Modifier.fillMaxWidth(),
@@ -2064,8 +2068,8 @@ fun PlaylistEditorOverlay(
                                     modifier = Modifier
                                         .minimumInteractiveComponentSize()
                                         .size(30.dp)
-                                        .clip(CircleShape)
                                         .tvFocusHighlight(CircleShape)
+                                        .clip(CircleShape)
                                         .clickable(enabled = canMoveUp) { onMoveTrackUp(track.id) }
                                         .testTag("playlist_up_$idx"),
                                     contentAlignment = Alignment.Center,
@@ -2081,8 +2085,8 @@ fun PlaylistEditorOverlay(
                                     modifier = Modifier
                                         .minimumInteractiveComponentSize()
                                         .size(30.dp)
-                                        .clip(CircleShape)
                                         .tvFocusHighlight(CircleShape)
+                                        .clip(CircleShape)
                                         .clickable(enabled = canMoveDown) { onMoveTrackDown(track.id) }
                                         .testTag("playlist_down_$idx"),
                                     contentAlignment = Alignment.Center,
@@ -2098,8 +2102,8 @@ fun PlaylistEditorOverlay(
                                     modifier = Modifier
                                         .minimumInteractiveComponentSize()
                                         .size(30.dp)
-                                        .clip(CircleShape)
                                         .tvFocusHighlight(CircleShape)
+                                        .clip(CircleShape)
                                         .clickable { onRemoveTrack(track.id) }
                                         .testTag("playlist_remove_$idx"),
                                     contentAlignment = Alignment.Center,
@@ -2185,6 +2189,7 @@ private fun LanguageSelectorCard(
                         modifier = Modifier
                             .weight(1f)
                             .height(48.dp)
+                            .tvFocusHighlight(RoundedCornerShape(10.dp))
                             .clip(RoundedCornerShape(10.dp))
                             .background(if (selected) Color(0xFF1E4C9C) else Color(0xFF081739))
                             .border(
@@ -2192,7 +2197,6 @@ private fun LanguageSelectorCard(
                                 color = HudBorderCyan.copy(alpha = 0.45f),
                                 shape = RoundedCornerShape(10.dp),
                             )
-                            .tvFocusHighlight(RoundedCornerShape(10.dp))
                             .clickable { onSelectLanguage(tag) }
                             .testTag("lang_chip_${tag.ifBlank { "system" }}"),
                         contentAlignment = Alignment.Center,
@@ -2244,6 +2248,7 @@ private fun PlayerDropdownCard(
                 modifier = Modifier
                     .fillMaxWidth()
                     .height(48.dp)
+                    .tvFocusHighlight(RoundedCornerShape(10.dp))
                     .clip(RoundedCornerShape(10.dp))
                     .background(Color(0xFF102A63))
                     .border(
@@ -2251,7 +2256,6 @@ private fun PlayerDropdownCard(
                         color = if (expanded) HudBorderBright else HudBorderCyan.copy(alpha = 0.65f),
                         shape = RoundedCornerShape(10.dp),
                     )
-                    .tvFocusHighlight(RoundedCornerShape(10.dp))
                     .clickable { expanded = true }
                     .padding(horizontal = 12.dp)
                     .testTag("player_dropdown_trigger"),
@@ -2651,8 +2655,8 @@ fun PlayerRosterEditorOverlay(
                                     modifier = Modifier
                                         .minimumInteractiveComponentSize()
                                         .size(32.dp)
-                                        .clip(CircleShape)
                                         .tvFocusHighlight(CircleShape)
+                                        .clip(CircleShape)
                                         .clickable {
                                             onRenamePlayer(name, editDraft)
                                             editingName = null
@@ -2672,8 +2676,8 @@ fun PlayerRosterEditorOverlay(
                                     modifier = Modifier
                                         .minimumInteractiveComponentSize()
                                         .size(32.dp)
-                                        .clip(CircleShape)
                                         .tvFocusHighlight(CircleShape)
+                                        .clip(CircleShape)
                                         .clickable {
                                             editingName = null
                                             editDraft = ""
@@ -2742,8 +2746,8 @@ fun PlayerRosterEditorOverlay(
                                     modifier = Modifier
                                         .minimumInteractiveComponentSize()
                                         .size(32.dp)
-                                        .clip(CircleShape)
                                         .tvFocusHighlight(CircleShape)
+                                        .clip(CircleShape)
                                         .clickable {
                                             editingName = name
                                             editDraft = name
@@ -2762,8 +2766,8 @@ fun PlayerRosterEditorOverlay(
                                     modifier = Modifier
                                         .minimumInteractiveComponentSize()
                                         .size(32.dp)
-                                        .clip(CircleShape)
                                         .tvFocusHighlight(CircleShape)
+                                        .clip(CircleShape)
                                         .clickable { onRemovePlayer(name) }
                                         .testTag("roster_remove_$idx"),
                                     contentAlignment = Alignment.Center,

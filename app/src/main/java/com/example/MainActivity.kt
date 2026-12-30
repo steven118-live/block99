@@ -1,9 +1,5 @@
 package com.example
 
-import android.app.Activity
-import android.content.ActivityNotFoundException
-import android.content.Intent
-import android.net.Uri
 import android.content.ContextWrapper
 import android.content.res.AssetManager
 import android.content.res.Configuration
@@ -13,10 +9,8 @@ import android.view.KeyEvent
 import androidx.activity.ComponentActivity
 import androidx.activity.SystemBarStyle
 import androidx.activity.compose.BackHandler
-import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.compose.setContent
 import androidx.activity.enableEdgeToEdge
-import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.BoxWithConstraints
@@ -65,7 +59,6 @@ import com.example.data.GameDatabase
 import com.example.data.GamePreferences
 import com.example.data.GameSaveStore
 import com.example.data.LeaderboardRepository
-import com.example.data.SUPPORTED_AUDIO_MIME_TYPES
 import com.example.game.GamePhase
 import com.example.ui.game.GameBoardCanvas
 import com.example.ui.game.GameHud
@@ -161,68 +154,9 @@ private fun GameScreen(
     val isTv = remember(baseContext) { isTelevisionDevice(baseContext) }
     var showTvMp3Browser by remember { mutableStateOf(false) }
 
-    // File Manager / Cloud Drive audio picker (supports MP3, AAC, M4A, WAV, OGG, FLAC, OPUS, etc.)
-    val fileManagerLauncher = rememberLauncherForActivityResult(
-        contract = ActivityResultContracts.StartActivityForResult(),
-    ) { result ->
-        if (result.resultCode == Activity.RESULT_OK) {
-            val data = result.data
-            val picked = mutableListOf<Uri>()
-            val clip = data?.clipData
-            if (clip != null) {
-                for (i in 0 until clip.itemCount) {
-                    clip.getItemAt(i).uri?.let { picked.add(it) }
-                }
-            }
-            data?.data?.let { single ->
-                if (single !in picked) picked.add(single)
-            }
-            if (picked.isNotEmpty()) {
-                vm.addPlaylistTracks(picked)
-            }
-        }
-    }
-    val fileManagerChooserTitle = androidx.compose.ui.res.stringResource(R.string.tv_mp3_system_picker)
-    val launchSystemMp3Picker: () -> Unit = {
-        val getContentIntent = Intent(Intent.ACTION_GET_CONTENT).apply {
-            addCategory(Intent.CATEGORY_OPENABLE)
-            type = "audio/*"
-            putExtra(Intent.EXTRA_MIME_TYPES, SUPPORTED_AUDIO_MIME_TYPES)
-            putExtra(Intent.EXTRA_ALLOW_MULTIPLE, true)
-            addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION)
-        }
-        if (isTv) {
-            // On Android TV, show installed File Managers & Cloud Drive apps via chooser instead of bare DocumentsUI
-            try {
-                fileManagerLauncher.launch(Intent.createChooser(getContentIntent, fileManagerChooserTitle))
-            } catch (_: ActivityNotFoundException) {
-                showTvMp3Browser = true
-            }
-        } else {
-            val openDocIntent = Intent(Intent.ACTION_OPEN_DOCUMENT).apply {
-                addCategory(Intent.CATEGORY_OPENABLE)
-                type = "audio/*"
-                putExtra(Intent.EXTRA_MIME_TYPES, SUPPORTED_AUDIO_MIME_TYPES)
-                putExtra(Intent.EXTRA_ALLOW_MULTIPLE, true)
-                addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION)
-            }
-            try {
-                fileManagerLauncher.launch(openDocIntent)
-            } catch (_: ActivityNotFoundException) {
-                try {
-                    fileManagerLauncher.launch(Intent.createChooser(getContentIntent, fileManagerChooserTitle))
-                } catch (_: ActivityNotFoundException) {
-                    showTvMp3Browser = true
-                }
-            }
-        }
-    }
+    // Open the built-in All Audio / Folder Browser on all platforms (Phone, Tablet, and Android TV)
     val launchMp3Picker: () -> Unit = {
-        if (isTv) {
-            showTvMp3Browser = true
-        } else {
-            launchSystemMp3Picker()
-        }
+        showTvMp3Browser = true
     }
 
     // Pause and persist game cleanly when app moves to background
@@ -609,10 +543,6 @@ private fun GameScreen(
                         if (uris.isNotEmpty()) {
                             vm.addPlaylistTracks(uris)
                         }
-                    },
-                    onOpenSystemPicker = {
-                        showTvMp3Browser = false
-                        launchSystemMp3Picker()
                     },
                     onDismiss = { showTvMp3Browser = false },
                 )

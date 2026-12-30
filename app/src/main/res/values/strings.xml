@@ -209,12 +209,12 @@ Tap "+ Add Audio" above to add MP3/AAC/WAV/M4A/OGG/FLAC (max 10)</string>
     <string name="tv_mp3_browser_slots">Selected %1$d • %2$d slots left</string>
     <string name="tv_mp3_rescan">Rescan</string>
     <string name="tv_mp3_system_picker">File Manager</string>
-    <string name="tv_mp3_permission_prompt">Allow audio access to browse MP3/AAC/WAV/M4A/OGG/FLAC files in Music, Download, or USB drives, or use File Manager for cloud storage.</string>
-    <string name="tv_mp3_permission_denied">Audio access was denied. Grant permission to scan local audio, or open File Manager.</string>
+    <string name="tv_mp3_permission_prompt">Allow audio access to browse MP3, AAC, WAV, M4A, OGG, and FLAC files in All Audio or Folders.</string>
+    <string name="tv_mp3_permission_denied">Audio access was denied. Grant permission to scan and browse local audio folders.</string>
     <string name="tv_mp3_grant_permission">Allow Audio Scan</string>
     <string name="tv_mp3_scanning">Scanning audio files…</string>
     <string name="tv_mp3_empty_hint">No audio files found yet.
-Place MP3, AAC, WAV, M4A, OGG, or FLAC files in Music, Download, or USB, or use File Manager for cloud drives.</string>
+Place MP3, AAC, WAV, M4A, OGG, or FLAC files in Music, Download, or USB, then tap Rescan.</string>
     <string name="tv_mp3_cancel">Cancel</string>
     <string name="tv_mp3_add_selected">Add Selected (%1$d)</string>
     <string name="tv_keypad_range_hint">Range: %1$d ~ %2$d</string>

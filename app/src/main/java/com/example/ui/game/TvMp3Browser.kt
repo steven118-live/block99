@@ -39,7 +39,6 @@ import androidx.compose.material.icons.filled.ArrowUpward
 import androidx.compose.material.icons.filled.Check
 import androidx.compose.material.icons.filled.Close
 import androidx.compose.material.icons.filled.Folder
-import androidx.compose.material.icons.filled.FolderOpen
 import androidx.compose.material.icons.filled.MusicNote
 import androidx.compose.material.icons.filled.Refresh
 import androidx.compose.material3.Button
@@ -308,7 +307,6 @@ private fun formatFileSizeShort(bytes: Long): String {
 fun TvMp3BrowserOverlay(
     currentTrackCount: Int,
     onAddSelected: (List<Uri>) -> Unit,
-    onOpenSystemPicker: () -> Unit,
     onDismiss: () -> Unit,
 ) {
     BackHandler(onBack = onDismiss)
@@ -427,13 +425,7 @@ fun TvMp3BrowserOverlay(
                 fontSize = 11.sp,
                 modifier = Modifier.fillMaxWidth(),
             )
-            Spacer(modifier = Modifier.height(4.dp))
-            Text(
-                text = stringResource(R.string.tv_mp3_cloud_tip),
-                color = TextCyanLabel.copy(alpha = 0.85f),
-                fontSize = 10.sp,
-                modifier = Modifier.fillMaxWidth(),
-            )
+
 
             Spacer(modifier = Modifier.height(10.dp))
 
@@ -472,43 +464,23 @@ fun TvMp3BrowserOverlay(
 
             Spacer(modifier = Modifier.height(8.dp))
 
-            // Quick actions bar: Rescan + File Manager / Cloud Apps
-            Row(
-                modifier = Modifier.fillMaxWidth(),
-                horizontalArrangement = Arrangement.spacedBy(8.dp),
+            // Rescan button (full width; File Manager removed per request)
+            OutlinedButton(
+                onClick = {
+                    if (hasPermission) scanTrigger++ else permissionLauncher.launch(permission)
+                },
+                shape = RoundedCornerShape(10.dp),
+                border = BorderStroke(1.dp, HudBorderCyan.copy(alpha = 0.45f)),
+                contentPadding = PaddingValues(horizontal = 12.dp),
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .height(48.dp)
+                    .tvFocusHighlight(RoundedCornerShape(10.dp))
+                    .testTag("tv_mp3_rescan_button"),
             ) {
-                OutlinedButton(
-                    onClick = {
-                        if (hasPermission) scanTrigger++ else permissionLauncher.launch(permission)
-                    },
-                    shape = RoundedCornerShape(10.dp),
-                    border = BorderStroke(1.dp, HudBorderCyan.copy(alpha = 0.45f)),
-                    contentPadding = PaddingValues(horizontal = 10.dp),
-                    modifier = Modifier
-                        .weight(1f)
-                        .height(48.dp)
-                        .tvFocusHighlight(RoundedCornerShape(10.dp))
-                        .testTag("tv_mp3_rescan_button"),
-                ) {
-                    Icon(Icons.Filled.Refresh, contentDescription = null, tint = TextCyanLabel, modifier = Modifier.size(18.dp))
-                    Spacer(modifier = Modifier.width(4.dp))
-                    Text(stringResource(R.string.tv_mp3_rescan), color = TextCyanLabel, fontWeight = FontWeight.Bold, fontSize = 12.sp, maxLines = 1)
-                }
-                OutlinedButton(
-                    onClick = onOpenSystemPicker,
-                    shape = RoundedCornerShape(10.dp),
-                    border = BorderStroke(1.dp, HudBorderCyan.copy(alpha = 0.45f)),
-                    contentPadding = PaddingValues(horizontal = 10.dp),
-                    modifier = Modifier
-                        .weight(1f)
-                        .height(48.dp)
-                        .tvFocusHighlight(RoundedCornerShape(10.dp))
-                        .testTag("tv_mp3_system_picker_button"),
-                ) {
-                    Icon(Icons.Filled.FolderOpen, contentDescription = null, tint = GoldRank, modifier = Modifier.size(18.dp))
-                    Spacer(modifier = Modifier.width(4.dp))
-                    Text(stringResource(R.string.tv_mp3_system_picker), color = GoldRank, fontWeight = FontWeight.Bold, fontSize = 12.sp, maxLines = 1)
-                }
+                Icon(Icons.Filled.Refresh, contentDescription = null, tint = TextCyanLabel, modifier = Modifier.size(18.dp))
+                Spacer(modifier = Modifier.width(6.dp))
+                Text(stringResource(R.string.tv_mp3_rescan), color = TextCyanLabel, fontWeight = FontWeight.Bold, fontSize = 12.sp, maxLines = 1)
             }
 
             Spacer(modifier = Modifier.height(10.dp))

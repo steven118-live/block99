@@ -101,14 +101,14 @@ fun Modifier.tvFocusHighlight(
     this
         .zIndex(if (isFocused) 2f else 0f)
         .onFocusChanged { isFocused = it.isFocused || it.hasFocus }
-        .scale(if (isFocused) 1.025f else 1f)
+        .scale(if (isFocused) 1.035f else 1f)
         .drawWithContent {
             drawContent()
             if (isFocused) {
                 val outline = shape.createOutline(size, layoutDirection, this)
                 drawOutline(
                     outline = outline,
-                    color = focusColor.copy(alpha = 0.15f),
+                    color = focusColor.copy(alpha = 0.16f),
                     style = Fill,
                 )
                 drawOutline(
