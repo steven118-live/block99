@@ -34,7 +34,9 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
 import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -77,6 +79,7 @@ import com.example.ui.game.StageClearOverlay
 import com.example.ui.game.TouchControls
 import com.example.ui.game.TvControlsLegendCard
 import com.example.ui.game.TvHudSidePanel
+import com.example.ui.game.TvMp3BrowserOverlay
 import com.example.ui.game.isTelevisionDevice
 import com.example.ui.theme.NeonBlocks99Theme
 
@@ -148,7 +151,11 @@ private fun GameScreen(
     val showPlayerRosterEditor by vm.showPlayerRosterEditor.collectAsStateWithLifecycle()
     val playerRosterNotice by vm.playerRosterNotice.collectAsStateWithLifecycle()
 
-    // Zero-permission SAF multi-document picker for adding local .mp3 files (max 10)
+    val baseContext = LocalContext.current
+    val isTv = remember(baseContext) { isTelevisionDevice(baseContext) }
+    var showTvMp3Browser by remember { mutableStateOf(false) }
+
+    // Zero-permission SAF multi-document picker for adding local .mp3 files (phones/tablets & optional TV fallback)
     val mp3PickerLauncher = rememberLauncherForActivityResult(
         contract = ActivityResultContracts.OpenMultipleDocuments(),
     ) { uris ->
@@ -156,11 +163,18 @@ private fun GameScreen(
             vm.addPlaylistTracks(uris)
         }
     }
-    val launchMp3Picker: () -> Unit = {
+    val launchSystemMp3Picker: () -> Unit = {
         try {
             mp3PickerLauncher.launch(arrayOf("audio/mpeg", "audio/mp3", "audio/*"))
         } catch (_: ActivityNotFoundException) {
-            vm.reportMissingFilePicker()
+            showTvMp3Browser = true
+        }
+    }
+    val launchMp3Picker: () -> Unit = {
+        if (isTv) {
+            showTvMp3Browser = true
+        } else {
+            launchSystemMp3Picker()
         }
     }
 
@@ -178,7 +192,7 @@ private fun GameScreen(
         onDispose { lifecycleOwner.lifecycle.removeObserver(observer) }
     }
 
-    val hasBlockingModal = showLeaderboard || showPlaylistEditor || showPlayerRosterEditor
+    val hasBlockingModal = showLeaderboard || showPlaylistEditor || showPlayerRosterEditor || showTvMp3Browser
     val latestPhase by rememberUpdatedState(snapshot.phase)
     val latestHasBlockingModal by rememberUpdatedState(hasBlockingModal)
 
@@ -278,7 +292,6 @@ private fun GameScreen(
     }
 
     // Provide instant, flicker-free in-app locale switching while keeping Activity context unwrapped cleanly
-    val baseContext = LocalContext.current
     val baseConfig = LocalConfiguration.current
     val languageTag = settings.appLanguageTag
     val localizedContext = remember(baseContext, baseConfig, languageTag) {
@@ -307,7 +320,6 @@ private fun GameScreen(
             intensityPulse = snapshot.levelUpPulse,
             isDanger = snapshot.isDanger,
         ) {
-        val isTv = remember(baseContext) { isTelevisionDevice(baseContext) }
         BoxWithConstraints(
             modifier = Modifier
                 .fillMaxSize()
@@ -541,6 +553,20 @@ private fun GameScreen(
             }
 
             when {
+                showTvMp3Browser -> TvMp3BrowserOverlay(
+                    currentTrackCount = playlist.size,
+                    onAddSelected = { uris ->
+                        showTvMp3Browser = false
+                        if (uris.isNotEmpty()) {
+                            vm.addPlaylistTracks(uris)
+                        }
+                    },
+                    onOpenSystemPicker = {
+                        showTvMp3Browser = false
+                        launchSystemMp3Picker()
+                    },
+                    onDismiss = { showTvMp3Browser = false },
+                )
                 showPlayerRosterEditor -> PlayerRosterEditorOverlay(
                     currentPlayerName = settings.playerName,
                     roster = settings.playerRoster,

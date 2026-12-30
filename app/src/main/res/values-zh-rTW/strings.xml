@@ -204,4 +204,15 @@
     <string name="tv_hint_hold">暫存方塊</string>
     <string name="tv_hint_pause">暫停／繼續</string>
     <string name="notice_no_file_picker">此裝置未安裝檔案管理 App，無法選取本機 MP3，內建配樂仍可正常播放。</string>
+    <string name="tv_mp3_browser_title">選擇本機 MP3</string>
+    <string name="tv_mp3_browser_slots">已選 %1$d 首 • 尚可加入 %2$d 首</string>
+    <string name="tv_mp3_rescan">重新掃描</string>
+    <string name="tv_mp3_system_picker">系統選取器</string>
+    <string name="tv_mp3_permission_prompt">請允許讀取音訊檔案，即可直接以遙控器瀏覽 Music、Download 與 USB 隨身碟中的 MP3。</string>
+    <string name="tv_mp3_permission_denied">尚未取得音訊讀取權限。請重新授權以掃描 MP3，或改用「系統選取器」。</string>
+    <string name="tv_mp3_grant_permission">授權搜尋 MP3</string>
+    <string name="tv_mp3_scanning">正在掃描 MP3 檔案…</string>
+    <string name="tv_mp3_empty_hint">尚未找到 MP3 檔案。\n請將 .mp3 放入 Music、Download 或 USB 隨身碟後，按「重新掃描」。</string>
+    <string name="tv_mp3_cancel">取消</string>
+    <string name="tv_mp3_add_selected">加入已選 (%1$d)</string>
 </resources>

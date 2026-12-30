@@ -204,4 +204,15 @@
     <string name="tv_hint_hold">Hold</string>
     <string name="tv_hint_pause">Pause</string>
     <string name="notice_no_file_picker">No file manager found on this device. Built-in music continues normally.</string>
+    <string name="tv_mp3_browser_title">Select Local MP3</string>
+    <string name="tv_mp3_browser_slots">Selected %1$d • %2$d slots left</string>
+    <string name="tv_mp3_rescan">Rescan</string>
+    <string name="tv_mp3_system_picker">System Picker</string>
+    <string name="tv_mp3_permission_prompt">Allow audio access so you can browse MP3 files in Music, Download, or USB drives using your TV remote.</string>
+    <string name="tv_mp3_permission_denied">Audio access was denied. Grant permission to scan MP3 files, or try the System Picker.</string>
+    <string name="tv_mp3_grant_permission">Allow MP3 Scan</string>
+    <string name="tv_mp3_scanning">Scanning MP3 files…</string>
+    <string name="tv_mp3_empty_hint">No MP3 files found yet.\nPlace .mp3 files in Music, Download, or a USB drive, then press Rescan.</string>
+    <string name="tv_mp3_cancel">Cancel</string>
+    <string name="tv_mp3_add_selected">Add Selected (%1$d)</string>
 </resources>

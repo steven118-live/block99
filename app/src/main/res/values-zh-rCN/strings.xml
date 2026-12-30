@@ -204,4 +204,15 @@
     <string name="tv_hint_hold">暂存方块</string>
     <string name="tv_hint_pause">暂停／继续</string>
     <string name="notice_no_file_picker">此设备未安装文件管理 App，无法选取本地 MP3，内置配乐仍可正常播放。</string>
+    <string name="tv_mp3_browser_title">选择本机 MP3</string>
+    <string name="tv_mp3_browser_slots">已选 %1$d 首 • 尚可添加 %2$d 首</string>
+    <string name="tv_mp3_rescan">重新扫描</string>
+    <string name="tv_mp3_system_picker">系统选择器</string>
+    <string name="tv_mp3_permission_prompt">请允许读取音频文件，即可直接用遥控器浏览 Music、Download 与 U 盘中的 MP3。</string>
+    <string name="tv_mp3_permission_denied">尚未取得音频读取权限。请重新授权以扫描 MP3，或改用“系统选择器”。</string>
+    <string name="tv_mp3_grant_permission">授权搜索 MP3</string>
+    <string name="tv_mp3_scanning">正在扫描 MP3 文件…</string>
+    <string name="tv_mp3_empty_hint">尚未找到 MP3 文件。\n请将 .mp3 放入 Music、Download 或 U 盘后，按“重新扫描”。</string>
+    <string name="tv_mp3_cancel">取消</string>
+    <string name="tv_mp3_add_selected">添加已选 (%1$d)</string>
 </resources>

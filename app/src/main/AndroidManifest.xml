@@ -10,6 +10,12 @@
         android:name="android.software.leanback"
         android:required="false" />
 
+    <!-- Scoped audio-only read permission for Android TV remote-friendly MP3 playlist browsing -->
+    <uses-permission android:name="android.permission.READ_MEDIA_AUDIO" />
+    <uses-permission
+        android:name="android.permission.READ_EXTERNAL_STORAGE"
+        android:maxSdkVersion="32" />
+
     <application
         android:allowBackup="true"
         android:banner="@drawable/tv_banner"

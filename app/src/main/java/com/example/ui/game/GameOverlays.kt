@@ -68,6 +68,7 @@ import androidx.compose.material3.SwitchDefaults
 import androidx.compose.material3.Text
 import androidx.compose.material3.minimumInteractiveComponentSize
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
@@ -76,8 +77,11 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.focus.FocusDirection
+import androidx.compose.ui.focus.FocusRequester
+import androidx.compose.ui.focus.focusRequester
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalFocusManager
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.stringResource
@@ -88,6 +92,7 @@ import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import com.example.BuildConfig
 import com.example.R
 import com.example.data.LeaderboardEntry
 import com.example.data.MAX_PLAYER_ROSTER_SIZE
@@ -170,20 +175,45 @@ fun ReadyOverlay(
     var levelDraft by remember { mutableStateOf(selectedLevel.toString()) }
     var resetNoticeVisible by remember { mutableStateOf(false) }
 
+    val readyContext = LocalContext.current
+    val readyIsTv = remember(readyContext) { isTelevisionDevice(readyContext) }
+    val readyInitialFocus = remember { FocusRequester() }
+    LaunchedEffect(readyIsTv) {
+        if (readyIsTv) runCatching { readyInitialFocus.requestFocus() }
+    }
+
     OverlayBackdrop {
         NeonModalCard(
             modifier = Modifier
                 .verticalScroll(rememberScrollState())
                 .testTag("ready_overlay"),
         ) {
-            Text(
-                text = "BLOCK RUSH 99",
-                color = TextCyanLabel,
-                fontFamily = OrbitronFontFamily,
-                fontWeight = FontWeight.Bold,
-                fontSize = 20.sp,
-                letterSpacing = 1.6.sp,
-            )
+            Row(
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.spacedBy(8.dp),
+            ) {
+                Text(
+                    text = "BLOCK RUSH 99",
+                    color = TextCyanLabel,
+                    fontFamily = OrbitronFontFamily,
+                    fontWeight = FontWeight.Bold,
+                    fontSize = 20.sp,
+                    letterSpacing = 1.6.sp,
+                )
+                Text(
+                    text = "v${BuildConfig.VERSION_NAME}",
+                    color = GoldRank,
+                    fontFamily = JetBrainsMonoFontFamily,
+                    fontWeight = FontWeight.Bold,
+                    fontSize = 11.sp,
+                    modifier = Modifier
+                        .clip(RoundedCornerShape(8.dp))
+                        .background(Color(0xFF142E63))
+                        .border(1.dp, GoldRank.copy(alpha = 0.7f), RoundedCornerShape(8.dp))
+                        .padding(horizontal = 7.dp, vertical = 2.dp)
+                        .testTag("app_version_badge"),
+                )
+            }
             Text(
                 text = stringResource(R.string.game_title_display),
                 color = TextWhiteDigit,
@@ -325,6 +355,7 @@ fun ReadyOverlay(
                                 color = if (selected) Color.White.copy(alpha = 0.8f) else HudBorderCyan.copy(alpha = 0.45f),
                                 shape = RoundedCornerShape(10.dp),
                             )
+                            .then(if (mode == GameMode.STAGE) Modifier.focusRequester(readyInitialFocus) else Modifier)
                             .tvFocusHighlight(RoundedCornerShape(10.dp))
                             .clickable { onSelectMode(mode) }
                             .testTag("mode_${mode.name.lowercase()}"),
@@ -619,7 +650,7 @@ fun ReadyOverlay(
                 Spacer(modifier = Modifier.width(8.dp))
                 Switch(
                     checked = milestonePopupEnabled,
-                    onCheckedChange = onToggleMilestonePopup,
+                    onCheckedChange = null,
                     colors = SwitchDefaults.colors(
                         checkedThumbColor = Color(0xFF041D12),
                         checkedTrackColor = SuccessGreen,
@@ -691,7 +722,7 @@ fun ReadyOverlay(
                 Spacer(modifier = Modifier.width(8.dp))
                 Switch(
                     checked = bonusModeEnabled,
-                    onCheckedChange = onToggleBonusMode,
+                    onCheckedChange = null,
                     colors = SwitchDefaults.colors(
                         checkedThumbColor = Color(0xFF1F1600),
                         checkedTrackColor = GoldRank,
@@ -913,6 +944,11 @@ fun StageClearOverlay(
     onNextStage: () -> Unit,
     onReturnToTitle: () -> Unit,
 ) {
+    val scContext = LocalContext.current
+    val scIsTv = remember(scContext) { isTelevisionDevice(scContext) }
+    val scFocus = remember { FocusRequester() }
+    LaunchedEffect(scIsTv) { if (scIsTv) runCatching { scFocus.requestFocus() } }
+
     OverlayBackdrop {
         NeonModalCard(modifier = Modifier.testTag("stage_clear_overlay")) {
             Icon(
@@ -960,6 +996,7 @@ fun StageClearOverlay(
                 onClick = onNextStage,
                 modifier = Modifier
                     .fillMaxWidth()
+                    .focusRequester(scFocus)
                     .testTag("next_stage_button"),
             )
             Spacer(modifier = Modifier.height(10.dp))
@@ -969,7 +1006,8 @@ fun StageClearOverlay(
                 border = BorderStroke(1.2.dp, TextMutedBlue.copy(alpha = 0.55f)),
                 modifier = Modifier
                     .fillMaxWidth()
-                    .height(48.dp),
+                    .height(48.dp)
+                    .tvFocusHighlight(RoundedCornerShape(12.dp)),
             ) {
                 Text(stringResource(R.string.btn_save_and_home), color = TextMutedBlue, fontWeight = FontWeight.Bold)
             }
@@ -983,6 +1021,11 @@ fun MilestoneScoreOverlay(
     onContinue: () -> Unit,
     onReturnToTitle: () -> Unit,
 ) {
+    val msContext = LocalContext.current
+    val msIsTv = remember(msContext) { isTelevisionDevice(msContext) }
+    val msFocus = remember { FocusRequester() }
+    LaunchedEffect(msIsTv) { if (msIsTv) runCatching { msFocus.requestFocus() } }
+
     OverlayBackdrop {
         NeonModalCard(modifier = Modifier.testTag("milestone_score_overlay")) {
             Icon(
@@ -1037,6 +1080,7 @@ fun MilestoneScoreOverlay(
                 onClick = onContinue,
                 modifier = Modifier
                     .fillMaxWidth()
+                    .focusRequester(msFocus)
                     .testTag("continue_milestone_button"),
             )
             Spacer(modifier = Modifier.height(10.dp))
@@ -1047,6 +1091,7 @@ fun MilestoneScoreOverlay(
                 modifier = Modifier
                     .fillMaxWidth()
                     .height(48.dp)
+                    .tvFocusHighlight(RoundedCornerShape(12.dp))
                     .testTag("milestone_save_home_button"),
             ) {
                 Text(stringResource(R.string.btn_save_and_home), color = TextMutedBlue, fontWeight = FontWeight.Bold)
@@ -1074,6 +1119,12 @@ fun PauseOverlay(
     onReturnToTitle: () -> Unit,
 ) {
     BackHandler(onBack = onResume)
+    val pauseContext = LocalContext.current
+    val pauseIsTv = remember(pauseContext) { isTelevisionDevice(pauseContext) }
+    val resumeFocus = remember { FocusRequester() }
+    LaunchedEffect(pauseIsTv) {
+        if (pauseIsTv) runCatching { resumeFocus.requestFocus() }
+    }
 
     OverlayBackdrop {
         NeonModalCard(
@@ -1123,6 +1174,7 @@ fun PauseOverlay(
                 onClick = onResume,
                 modifier = Modifier
                     .fillMaxWidth()
+                    .focusRequester(resumeFocus)
                     .testTag("resume_button"),
             )
             Spacer(modifier = Modifier.height(10.dp))
@@ -1133,6 +1185,7 @@ fun PauseOverlay(
                 modifier = Modifier
                     .fillMaxWidth()
                     .height(48.dp)
+                    .tvFocusHighlight(RoundedCornerShape(12.dp))
                     .testTag("restart_button"),
             ) {
                 Icon(Icons.Filled.Refresh, contentDescription = null, tint = TextCyanLabel, modifier = Modifier.size(18.dp))
@@ -1180,6 +1233,7 @@ fun PauseOverlay(
                     modifier = Modifier
                         .weight(1f)
                         .height(48.dp)
+                        .tvFocusHighlight(RoundedCornerShape(12.dp))
                         .testTag("pause_leaderboard_button"),
                 ) {
                     Icon(Icons.Filled.EmojiEvents, contentDescription = null, tint = GoldRank, modifier = Modifier.size(18.dp))
@@ -1193,6 +1247,7 @@ fun PauseOverlay(
                     modifier = Modifier
                         .weight(1f)
                         .height(48.dp)
+                        .tvFocusHighlight(RoundedCornerShape(12.dp))
                         .testTag("return_to_title_button"),
                 ) {
                     Text(stringResource(R.string.btn_save_home_short), color = TextMutedBlue, fontWeight = FontWeight.Bold, fontSize = 13.sp, maxLines = 1)
@@ -1211,6 +1266,11 @@ fun GameOverOverlay(
     onOpenLeaderboard: () -> Unit,
 ) {
     val isVictory = snapshot.phase == GamePhase.VICTORY
+    val goContext = LocalContext.current
+    val goIsTv = remember(goContext) { isTelevisionDevice(goContext) }
+    val goFocus = remember { FocusRequester() }
+    LaunchedEffect(goIsTv) { if (goIsTv) runCatching { goFocus.requestFocus() } }
+
     OverlayBackdrop {
         NeonModalCard(modifier = Modifier.testTag("game_over_overlay")) {
             Text(
@@ -1281,6 +1341,7 @@ fun GameOverOverlay(
                 onClick = onPlayAgain,
                 modifier = Modifier
                     .fillMaxWidth()
+                    .focusRequester(goFocus)
                     .testTag("play_again_button"),
             )
             Spacer(modifier = Modifier.height(8.dp))
@@ -1295,6 +1356,7 @@ fun GameOverOverlay(
                     modifier = Modifier
                         .weight(1f)
                         .height(48.dp)
+                        .tvFocusHighlight(RoundedCornerShape(12.dp))
                         .testTag("gameover_leaderboard_button"),
                 ) {
                     Icon(Icons.Filled.EmojiEvents, contentDescription = null, tint = GoldRank, modifier = Modifier.size(18.dp))
@@ -1307,7 +1369,8 @@ fun GameOverOverlay(
                     border = BorderStroke(1.2.dp, TextMutedBlue.copy(alpha = 0.55f)),
                     modifier = Modifier
                         .weight(1f)
-                        .height(48.dp),
+                        .height(48.dp)
+                        .tvFocusHighlight(RoundedCornerShape(12.dp)),
                 ) {
                     Text(stringResource(R.string.btn_home), color = TextMutedBlue, fontWeight = FontWeight.Bold, maxLines = 1)
                 }
@@ -1323,6 +1386,11 @@ fun LeaderboardOverlay(
     onDismiss: () -> Unit,
 ) {
     BackHandler(onBack = onDismiss)
+
+    val lbContext = LocalContext.current
+    val lbIsTv = remember(lbContext) { isTelevisionDevice(lbContext) }
+    val lbCloseFocus = remember { FocusRequester() }
+    LaunchedEffect(lbIsTv) { if (lbIsTv) runCatching { lbCloseFocus.requestFocus() } }
 
     OverlayBackdrop {
         NeonModalCard(modifier = Modifier.testTag("leaderboard_overlay")) {
@@ -1348,14 +1416,14 @@ fun LeaderboardOverlay(
                     if (state is UiState.Success && state.data.isNotEmpty()) {
                         IconButton(
                             onClick = onClearAll,
-                            modifier = Modifier.testTag("clear_leaderboard_button"),
+                            modifier = Modifier.tvFocusHighlight(CircleShape).testTag("clear_leaderboard_button"),
                         ) {
                             Icon(Icons.Filled.DeleteOutline, contentDescription = stringResource(R.string.cd_clear_leaderboard), tint = TextMutedBlue)
                         }
                     }
                     IconButton(
                         onClick = onDismiss,
-                        modifier = Modifier.testTag("close_leaderboard_button"),
+                        modifier = Modifier.focusRequester(lbCloseFocus).tvFocusHighlight(CircleShape).testTag("close_leaderboard_button"),
                     ) {
                         Icon(Icons.Filled.Close, contentDescription = stringResource(R.string.cd_close_leaderboard), tint = TextCyanLabel)
                     }
@@ -1628,6 +1696,7 @@ private fun CustomMusicCard(
         Row(
             modifier = Modifier
                 .fillMaxWidth()
+                .tvFocusHighlight(RoundedCornerShape(10.dp))
                 .clickable { onToggleUsePlaylist(!useCustomPlaylist) }
                 .testTag("music_source_switch_row"),
             verticalAlignment = Alignment.CenterVertically,
@@ -1677,7 +1746,7 @@ private fun CustomMusicCard(
             Spacer(modifier = Modifier.width(6.dp))
             Switch(
                 checked = useCustomPlaylist,
-                onCheckedChange = onToggleUsePlaylist,
+                onCheckedChange = null,
                 colors = SwitchDefaults.colors(
                     checkedThumbColor = Color(0xFF1F1600),
                     checkedTrackColor = GoldRank,
@@ -1741,6 +1810,11 @@ fun PlaylistEditorOverlay(
     BackHandler(onBack = onDismiss)
     val isFull = tracks.size >= MAX_PLAYLIST_SIZE
 
+    val plContext = LocalContext.current
+    val plIsTv = remember(plContext) { isTelevisionDevice(plContext) }
+    val plFocus = remember { FocusRequester() }
+    LaunchedEffect(plIsTv) { if (plIsTv) runCatching { plFocus.requestFocus() } }
+
     OverlayBackdrop {
         NeonModalCard(modifier = Modifier.testTag("playlist_editor_overlay")) {
             Row(
@@ -1763,7 +1837,7 @@ fun PlaylistEditorOverlay(
                 }
                 IconButton(
                     onClick = onDismiss,
-                    modifier = Modifier.testTag("close_playlist_editor_button"),
+                    modifier = Modifier.tvFocusHighlight(CircleShape).testTag("close_playlist_editor_button"),
                 ) {
                     Icon(Icons.Filled.Close, contentDescription = stringResource(R.string.cd_close_playlist), tint = TextCyanLabel)
                 }
@@ -1794,6 +1868,8 @@ fun PlaylistEditorOverlay(
                     modifier = Modifier
                         .weight(1f)
                         .height(48.dp)
+                        .then(if (!isFull) Modifier.focusRequester(plFocus) else Modifier)
+                        .tvFocusHighlight(RoundedCornerShape(10.dp))
                         .testTag("playlist_add_mp3_button"),
                 ) {
                     Icon(
@@ -1826,6 +1902,7 @@ fun PlaylistEditorOverlay(
                     contentPadding = PaddingValues(horizontal = 12.dp),
                     modifier = Modifier
                         .height(48.dp)
+                        .tvFocusHighlight(RoundedCornerShape(10.dp))
                         .testTag("playlist_reset_button"),
                 ) {
                     Icon(
@@ -1943,6 +2020,7 @@ fun PlaylistEditorOverlay(
                                         .minimumInteractiveComponentSize()
                                         .size(30.dp)
                                         .clip(CircleShape)
+                                        .tvFocusHighlight(CircleShape)
                                         .clickable(enabled = canMoveUp) { onMoveTrackUp(track.id) }
                                         .testTag("playlist_up_$idx"),
                                     contentAlignment = Alignment.Center,
@@ -1959,6 +2037,7 @@ fun PlaylistEditorOverlay(
                                         .minimumInteractiveComponentSize()
                                         .size(30.dp)
                                         .clip(CircleShape)
+                                        .tvFocusHighlight(CircleShape)
                                         .clickable(enabled = canMoveDown) { onMoveTrackDown(track.id) }
                                         .testTag("playlist_down_$idx"),
                                     contentAlignment = Alignment.Center,
@@ -1975,6 +2054,7 @@ fun PlaylistEditorOverlay(
                                         .minimumInteractiveComponentSize()
                                         .size(30.dp)
                                         .clip(CircleShape)
+                                        .tvFocusHighlight(CircleShape)
                                         .clickable { onRemoveTrack(track.id) }
                                         .testTag("playlist_remove_$idx"),
                                     contentAlignment = Alignment.Center,
@@ -1999,6 +2079,7 @@ fun PlaylistEditorOverlay(
                 onClick = onDismiss,
                 modifier = Modifier
                     .fillMaxWidth()
+                    .then(if (isFull) Modifier.focusRequester(plFocus) else Modifier)
                     .testTag("done_playlist_editor_button"),
             )
         }
@@ -2226,7 +2307,9 @@ private fun PlayerDropdownCard(
                             expanded = false
                             onSelectPlayer(name)
                         },
-                        modifier = Modifier.testTag("player_dropdown_item_$idx"),
+                        modifier = Modifier
+                            .tvFocusHighlight(RoundedCornerShape(8.dp))
+                            .testTag("player_dropdown_item_$idx"),
                     )
                 }
             }
@@ -2292,6 +2375,11 @@ fun PlayerRosterEditorOverlay(
     val trimmedNew = newPlayerDraft.trim()
     val isNewDuplicate = trimmedNew.isNotEmpty() && roster.any { it.equals(trimmedNew, ignoreCase = true) }
 
+    val prContext = LocalContext.current
+    val prIsTv = remember(prContext) { isTelevisionDevice(prContext) }
+    val prFocus = remember { FocusRequester() }
+    LaunchedEffect(prIsTv) { if (prIsTv) runCatching { prFocus.requestFocus() } }
+
     OverlayBackdrop {
         NeonModalCard(modifier = Modifier.testTag("player_roster_editor_overlay")) {
             Row(
@@ -2314,7 +2402,7 @@ fun PlayerRosterEditorOverlay(
                 }
                 IconButton(
                     onClick = onDismiss,
-                    modifier = Modifier.testTag("close_roster_editor_button"),
+                    modifier = Modifier.focusRequester(prFocus).tvFocusHighlight(CircleShape).testTag("close_roster_editor_button"),
                 ) {
                     Icon(Icons.Filled.Close, contentDescription = stringResource(R.string.cd_close_roster), tint = TextCyanLabel)
                 }
@@ -2382,6 +2470,7 @@ fun PlayerRosterEditorOverlay(
                     modifier = Modifier
                         .weight(1f)
                         .height(48.dp)
+                        .tvFocusHighlight(RoundedCornerShape(10.dp))
                         .testTag("roster_add_player_button"),
                 ) {
                     Icon(
@@ -2414,6 +2503,7 @@ fun PlayerRosterEditorOverlay(
                     contentPadding = PaddingValues(horizontal = 12.dp),
                     modifier = Modifier
                         .height(48.dp)
+                        .tvFocusHighlight(RoundedCornerShape(10.dp))
                         .testTag("roster_reset_button"),
                 ) {
                     Icon(
@@ -2517,6 +2607,7 @@ fun PlayerRosterEditorOverlay(
                                         .minimumInteractiveComponentSize()
                                         .size(32.dp)
                                         .clip(CircleShape)
+                                        .tvFocusHighlight(CircleShape)
                                         .clickable {
                                             onRenamePlayer(name, editDraft)
                                             editingName = null
@@ -2537,6 +2628,7 @@ fun PlayerRosterEditorOverlay(
                                         .minimumInteractiveComponentSize()
                                         .size(32.dp)
                                         .clip(CircleShape)
+                                        .tvFocusHighlight(CircleShape)
                                         .clickable {
                                             editingName = null
                                             editDraft = ""
@@ -2555,6 +2647,7 @@ fun PlayerRosterEditorOverlay(
                                 Row(
                                     modifier = Modifier
                                         .weight(1f)
+                                        .tvFocusHighlight(RoundedCornerShape(8.dp))
                                         .clickable { onSelectPlayer(name) }
                                         .padding(vertical = 8.dp),
                                     verticalAlignment = Alignment.CenterVertically,
@@ -2605,6 +2698,7 @@ fun PlayerRosterEditorOverlay(
                                         .minimumInteractiveComponentSize()
                                         .size(32.dp)
                                         .clip(CircleShape)
+                                        .tvFocusHighlight(CircleShape)
                                         .clickable {
                                             editingName = name
                                             editDraft = name
@@ -2624,6 +2718,7 @@ fun PlayerRosterEditorOverlay(
                                         .minimumInteractiveComponentSize()
                                         .size(32.dp)
                                         .clip(CircleShape)
+                                        .tvFocusHighlight(CircleShape)
                                         .clickable { onRemovePlayer(name) }
                                         .testTag("roster_remove_$idx"),
                                     contentAlignment = Alignment.Center,

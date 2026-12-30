@@ -204,4 +204,15 @@
     <string name="tv_hint_hold">ホールド</string>
     <string name="tv_hint_pause">一時停止</string>
     <string name="notice_no_file_picker">ファイル管理アプリが見つかりません。内蔵BGMは通常どおり再生できます。</string>
+    <string name="tv_mp3_browser_title">ローカル MP3 を選択</string>
+    <string name="tv_mp3_browser_slots">選択中 %1$d 曲 • 残り %2$d 枠</string>
+    <string name="tv_mp3_rescan">再スキャン</string>
+    <string name="tv_mp3_system_picker">システム選択</string>
+    <string name="tv_mp3_permission_prompt">音声ファイルへのアクセスを許可すると、リモコンで Music・Download・USB 内の MP3 を選択できます。</string>
+    <string name="tv_mp3_permission_denied">音声アクセスが許可されていません。許可してスキャンするか、システム選択をお試しください。</string>
+    <string name="tv_mp3_grant_permission">MP3 スキャンを許可</string>
+    <string name="tv_mp3_scanning">MP3 ファイルを検索中…</string>
+    <string name="tv_mp3_empty_hint">MP3 ファイルが見つかりません。\nMusic・Download・USB に .mp3 を配置してから「再スキャン」を押してください。</string>
+    <string name="tv_mp3_cancel">キャンセル</string>
+    <string name="tv_mp3_add_selected">選択を追加 (%1$d)</string>
 </resources>
