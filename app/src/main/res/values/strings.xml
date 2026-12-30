@@ -227,4 +227,19 @@ Place MP3, AAC, WAV, M4A, OGG, or FLAC files in Music, Download, or USB, then ta
     <string name="tv_mp3_tab_folders">Folders</string>
     <string name="tv_mp3_folder_up">.. Up one folder</string>
     <string name="tv_mp3_cloud_tip">Tip: Cloud drives appear in "File Manager" if an app like Google Drive or X-plore is installed on your TV.</string>
+
+    <!-- Custom Key Bindings -->
+    <string name="btn_edit_key_bindings">Customize Controls</string>
+    <string name="keybind_editor_title">Customize Controls</string>
+    <string name="keybind_editor_hint">Select an action, then press any remote, keyboard, or gamepad button to rebind it.</string>
+    <string name="keybind_listening_prompt">Press a button for "%1$s" (Back to cancel)</string>
+    <string name="keybind_press_any">Press key…</string>
+    <string name="keybind_updated_notice">%1$s bound to [%2$s]</string>
+    <string name="keybind_swapped_notice">%1$s bound to [%2$s] (swapped with %3$s)</string>
+    <string name="keybind_canceled_notice">Rebinding canceled.</string>
+    <string name="keybind_reset_notice">Controls reset to defaults.</string>
+    <string name="tv_hint_move_left">Move Left</string>
+    <string name="tv_hint_move_right">Move Right</string>
+    <string name="cd_close_keybind">Close control settings</string>
+    <string name="btn_reset_default_keys">Defaults</string>
 </resources>

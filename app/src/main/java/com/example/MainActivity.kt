@@ -55,7 +55,9 @@ import androidx.lifecycle.viewmodel.compose.viewModel
 import androidx.lifecycle.viewmodel.initializer
 import androidx.lifecycle.viewmodel.viewModelFactory
 import com.example.data.CustomMusicStore
+import com.example.data.GameAction
 import com.example.data.GameDatabase
+import com.example.data.GameKeyBindings
 import com.example.data.GamePreferences
 import com.example.data.GameSaveStore
 import com.example.data.LeaderboardRepository
@@ -65,6 +67,7 @@ import com.example.ui.game.GameHud
 import com.example.ui.game.GameOverOverlay
 import com.example.ui.game.GameViewModel
 import com.example.ui.game.HexTechBackground
+import com.example.ui.game.KeyBindingsEditorOverlay
 import com.example.ui.game.LeaderboardOverlay
 import com.example.ui.game.MilestoneScoreOverlay
 import com.example.ui.game.MiniPieceCard
@@ -84,6 +87,8 @@ import com.example.ui.theme.NeonBlocks99Theme
 
 class MainActivity : ComponentActivity() {
     private var gameplayKeyHandler: ((KeyEvent) -> Boolean)? = null
+    private var keyCaptureHandler: ((Int?) -> Unit)? = null
+    private var lastCapturedKeyCode: Int? = null
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
@@ -95,12 +100,38 @@ class MainActivity : ComponentActivity() {
             NeonBlocks99Theme {
                 GameScreen(
                     onRegisterKeyHandler = { handler -> gameplayKeyHandler = handler },
+                    onRegisterKeyCapture = { capture -> keyCaptureHandler = capture },
                 )
             }
         }
     }
 
     override fun dispatchKeyEvent(event: KeyEvent): Boolean {
+        val activeCapture = keyCaptureHandler
+        if (activeCapture != null) {
+            if (event.keyCode in GameKeyBindings.RESERVED_SYSTEM_KEYS) {
+                return super.dispatchKeyEvent(event)
+            }
+            if (event.action == KeyEvent.ACTION_DOWN && event.repeatCount == 0) {
+                lastCapturedKeyCode = event.keyCode
+                if (event.keyCode == KeyEvent.KEYCODE_BACK) {
+                    activeCapture(null)
+                } else {
+                    activeCapture(event.keyCode)
+                }
+                return true
+            }
+            if (event.action == KeyEvent.ACTION_UP && lastCapturedKeyCode == event.keyCode) {
+                lastCapturedKeyCode = null
+                return true
+            }
+            return true
+        }
+        // Swallow orphan ACTION_UP right after a key was captured so clickable rows don't re-trigger listening mode
+        if (event.action == KeyEvent.ACTION_UP && lastCapturedKeyCode == event.keyCode) {
+            lastCapturedKeyCode = null
+            return true
+        }
         if (gameplayKeyHandler?.invoke(event) == true) {
             return true
         }
@@ -111,6 +142,7 @@ class MainActivity : ComponentActivity() {
 @Composable
 private fun GameScreen(
     onRegisterKeyHandler: (((KeyEvent) -> Boolean)?) -> Unit,
+    onRegisterKeyCapture: (((Int?) -> Unit)?) -> Unit,
 ) {
     val vm: GameViewModel = viewModel(
         factory = viewModelFactory {
@@ -148,6 +180,7 @@ private fun GameScreen(
     val currentTrackIndex by vm.currentTrackIndex.collectAsStateWithLifecycle()
     val showPlaylistEditor by vm.showPlaylistEditor.collectAsStateWithLifecycle()
     val showPlayerRosterEditor by vm.showPlayerRosterEditor.collectAsStateWithLifecycle()
+    val showKeyBindingsEditor by vm.showKeyBindingsEditor.collectAsStateWithLifecycle()
     val playerRosterNotice by vm.playerRosterNotice.collectAsStateWithLifecycle()
 
     val baseContext = LocalContext.current
@@ -173,10 +206,11 @@ private fun GameScreen(
         onDispose { lifecycleOwner.lifecycle.removeObserver(observer) }
     }
 
-    val hasBlockingModal = showLeaderboard || showPlaylistEditor || showPlayerRosterEditor || showTvMp3Browser
+    val hasBlockingModal = showLeaderboard || showPlaylistEditor || showPlayerRosterEditor || showKeyBindingsEditor || showTvMp3Browser
     val anyOverlayOpen = hasBlockingModal || snapshot.phase != GamePhase.PLAYING
     val latestPhase by rememberUpdatedState(snapshot.phase)
     val latestHasBlockingModal by rememberUpdatedState(hasBlockingModal)
+    val latestKeyBindings by rememberUpdatedState(settings.keyBindings)
 
     // Register hardware key listener for Android TV remotes, D-pads, keyboards, and gamepads
     DisposableEffect(vm) {
@@ -186,79 +220,46 @@ private fun GameScreen(
             } else {
                 val modalOpen = latestHasBlockingModal
                 val phase = latestPhase
+                val action = latestKeyBindings.resolveAction(event.keyCode)
                 when {
-                    !modalOpen && phase == GamePhase.PAUSED -> when (event.keyCode) {
-                        KeyEvent.KEYCODE_MENU,
-                        KeyEvent.KEYCODE_BUTTON_START,
-                        KeyEvent.KEYCODE_MEDIA_PLAY_PAUSE,
-                        KeyEvent.KEYCODE_P,
-                        -> {
-                            if (event.repeatCount == 0) {
-                                vm.resumeGame()
-                                true
-                            } else {
-                                false
-                            }
+                    !modalOpen && phase == GamePhase.PAUSED -> {
+                        if (action == GameAction.PAUSE && event.repeatCount == 0) {
+                            vm.resumeGame()
+                            true
+                        } else {
+                            false
                         }
-                        else -> false
                     }
-                    !modalOpen && phase == GamePhase.PLAYING -> when (event.keyCode) {
-                        KeyEvent.KEYCODE_DPAD_LEFT, KeyEvent.KEYCODE_A -> {
+                    !modalOpen && phase == GamePhase.PLAYING -> when (action) {
+                        GameAction.MOVE_LEFT -> {
                             vm.moveLeft()
                             true
                         }
-                        KeyEvent.KEYCODE_DPAD_RIGHT, KeyEvent.KEYCODE_D -> {
+                        GameAction.MOVE_RIGHT -> {
                             vm.moveRight()
                             true
                         }
-                        KeyEvent.KEYCODE_DPAD_DOWN, KeyEvent.KEYCODE_S -> {
+                        GameAction.SOFT_DROP -> {
                             vm.softDrop()
                             true
                         }
-                        KeyEvent.KEYCODE_DPAD_UP,
-                        KeyEvent.KEYCODE_W,
-                        KeyEvent.KEYCODE_BUTTON_Y,
-                        -> {
-                            if (event.repeatCount == 0) {
-                                vm.rotate()
-                            }
+                        GameAction.ROTATE -> {
+                            if (event.repeatCount == 0) vm.rotate()
                             true
                         }
-                        KeyEvent.KEYCODE_DPAD_CENTER,
-                        KeyEvent.KEYCODE_ENTER,
-                        KeyEvent.KEYCODE_NUMPAD_ENTER,
-                        KeyEvent.KEYCODE_SPACE,
-                        KeyEvent.KEYCODE_BUTTON_A,
-                        -> {
-                            if (event.repeatCount == 0) {
-                                vm.hardDrop()
-                            }
+                        GameAction.HARD_DROP -> {
+                            if (event.repeatCount == 0) vm.hardDrop()
                             true
                         }
-                        KeyEvent.KEYCODE_BUTTON_L1,
-                        KeyEvent.KEYCODE_BUTTON_R1,
-                        KeyEvent.KEYCODE_BUTTON_X,
-                        KeyEvent.KEYCODE_MEDIA_REWIND,
-                        KeyEvent.KEYCODE_SHIFT_LEFT,
-                        KeyEvent.KEYCODE_C,
-                        -> {
-                            if (event.repeatCount == 0) {
-                                vm.hold()
-                            }
+                        GameAction.HOLD -> {
+                            if (event.repeatCount == 0) vm.hold()
                             true
                         }
-                        KeyEvent.KEYCODE_MENU,
-                        KeyEvent.KEYCODE_BUTTON_START,
-                        KeyEvent.KEYCODE_BUTTON_SELECT,
-                        KeyEvent.KEYCODE_MEDIA_PLAY_PAUSE,
-                        KeyEvent.KEYCODE_P,
-                        -> {
-                            if (event.repeatCount == 0) {
-                                vm.pauseGame()
-                            }
+                        GameAction.PAUSE -> {
+                            if (event.repeatCount == 0) vm.pauseGame()
                             true
                         }
-                        else -> false
+                        null -> false
                     }
                     else -> false
                 }
@@ -413,7 +414,7 @@ private fun GameScreen(
                                 pieces = snapshot.nextQueue.take(3),
                                 modifier = Modifier.fillMaxWidth(),
                             )
-                            TvControlsLegendCard()
+                            TvControlsLegendCard(keyBindings = settings.keyBindings)
                         }
                     } else {
                         // Landscape tablet right column: scrollable NEXT (+ HOLD on compact height) + anchored right-thumb controls
@@ -536,6 +537,13 @@ private fun GameScreen(
             }
 
             when {
+                showKeyBindingsEditor -> KeyBindingsEditorOverlay(
+                    keyBindings = settings.keyBindings,
+                    onBindKey = vm::updateKeyBinding,
+                    onResetBindings = vm::resetKeyBindings,
+                    onRegisterKeyCapture = onRegisterKeyCapture,
+                    onDismiss = vm::closeKeyBindingsEditor,
+                )
                 showTvMp3Browser -> TvMp3BrowserOverlay(
                     currentTrackCount = playlist.size,
                     onAddSelected = { uris ->
@@ -610,6 +618,8 @@ private fun GameScreen(
                     onResetAll = vm::resetAllProgressAndSettings,
                     onSelectLanguage = vm::setAppLanguageTag,
                     onOpenLeaderboard = vm::openLeaderboard,
+                    keyBindings = settings.keyBindings,
+                    onEditKeyBindings = vm::openKeyBindingsEditor,
                 )
                 snapshot.phase == GamePhase.STAGE_CLEAR -> StageClearOverlay(
                     snapshot = snapshot,
@@ -637,6 +647,8 @@ private fun GameScreen(
                     onEditPlaylist = vm::openPlaylistEditor,
                     onOpenLeaderboard = vm::openLeaderboard,
                     onReturnToTitle = vm::returnToTitle,
+                    keyBindings = settings.keyBindings,
+                    onEditKeyBindings = vm::openKeyBindingsEditor,
                 )
                 snapshot.phase == GamePhase.GAME_OVER || snapshot.phase == GamePhase.VICTORY -> GameOverOverlay(
                     snapshot = snapshot,

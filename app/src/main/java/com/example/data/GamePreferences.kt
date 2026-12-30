@@ -33,6 +33,7 @@ data class LocalGameSettings(
     val customMusicName: String = "",
     val useCustomPlaylist: Boolean = false,
     val appLanguageTag: String = "",
+    val keyBindings: GameKeyBindings = GameKeyBindings.defaults(),
 )
 
 class GamePreferences(private val context: Context) {
@@ -51,6 +52,7 @@ class GamePreferences(private val context: Context) {
     private val keyCustomMusicName = stringPreferencesKey("custom_music_name")
     private val keyUseCustomPlaylist = booleanPreferencesKey("use_custom_playlist")
     private val keyAppLanguageTag = stringPreferencesKey("app_language_tag")
+    private val keyCustomKeyBindings = stringPreferencesKey("custom_key_bindings")
 
     val settings: Flow<LocalGameSettings> = context.gamePrefsDataStore.data.map { prefs ->
         val rawMode = prefs[keyLastGameMode]
@@ -79,6 +81,7 @@ class GamePreferences(private val context: Context) {
             customMusicName = prefs[keyCustomMusicName].orEmpty(),
             useCustomPlaylist = prefs[keyUseCustomPlaylist] ?: false,
             appLanguageTag = prefs[keyAppLanguageTag].orEmpty(),
+            keyBindings = GameKeyBindings.decodeJson(prefs[keyCustomKeyBindings]),
         )
     }
 
@@ -160,9 +163,21 @@ class GamePreferences(private val context: Context) {
         }
     }
 
+    suspend fun setKeyBindings(bindings: GameKeyBindings) {
+        context.gamePrefsDataStore.edit { prefs ->
+            prefs[keyCustomKeyBindings] = bindings.encodeJson()
+        }
+    }
+
+    suspend fun resetKeyBindings() {
+        context.gamePrefsDataStore.edit { prefs ->
+            prefs.remove(keyCustomKeyBindings)
+        }
+    }
+
     /**
      * Resets all configurable settings back to defaults while preserving bestScore,
-     * the user's MP3 playlist entries, and the saved player roster list.
+     * the user's MP3 playlist entries, saved player roster list, and custom key bindings.
      */
     suspend fun resetToDefaults() {
         context.gamePrefsDataStore.edit { prefs ->

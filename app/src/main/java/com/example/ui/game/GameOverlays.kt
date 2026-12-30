@@ -38,6 +38,7 @@ import androidx.compose.material.icons.filled.Close
 import androidx.compose.material.icons.filled.DeleteOutline
 import androidx.compose.material.icons.filled.Edit
 import androidx.compose.material.icons.filled.EmojiEvents
+import androidx.compose.material.icons.filled.Gamepad
 import androidx.compose.material.icons.filled.Group
 import androidx.compose.material.icons.filled.KeyboardArrowDown
 import androidx.compose.material.icons.filled.KeyboardArrowUp
@@ -96,6 +97,7 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.example.BuildConfig
 import com.example.R
+import com.example.data.GameKeyBindings
 import com.example.data.LeaderboardEntry
 import com.example.data.MAX_PLAYER_ROSTER_SIZE
 import com.example.data.MAX_PLAYLIST_SIZE
@@ -163,6 +165,8 @@ fun ReadyOverlay(
     onResetAll: () -> Unit,
     onSelectLanguage: (String) -> Unit,
     onOpenLeaderboard: () -> Unit,
+    keyBindings: GameKeyBindings = GameKeyBindings.defaults(),
+    onEditKeyBindings: () -> Unit = {},
 ) {
     var customTargetDraft by remember {
         mutableStateOf(
@@ -955,6 +959,28 @@ fun ReadyOverlay(
                     modifier = Modifier.fillMaxWidth(),
                 )
             }
+            if (readyIsTv) {
+                Spacer(modifier = Modifier.height(10.dp))
+                OutlinedButton(
+                    onClick = onEditKeyBindings,
+                    shape = RoundedCornerShape(12.dp),
+                    border = BorderStroke(1.dp, HudBorderCyan.copy(alpha = 0.45f)),
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .height(48.dp)
+                        .tvFocusHighlight(RoundedCornerShape(12.dp))
+                        .testTag("ready_edit_key_bindings_button"),
+                ) {
+                    Icon(Icons.Filled.Gamepad, contentDescription = null, tint = TextCyanLabel, modifier = Modifier.size(18.dp))
+                    Spacer(modifier = Modifier.width(6.dp))
+                    Text(
+                        text = stringResource(R.string.btn_edit_key_bindings),
+                        color = TextWhiteDigit,
+                        fontWeight = FontWeight.Bold,
+                        maxLines = 1,
+                    )
+                }
+            }
             Spacer(modifier = Modifier.height(10.dp))
             LanguageSelectorCard(
                 selectedLanguageTag = selectedLanguageTag,
@@ -1158,6 +1184,8 @@ fun PauseOverlay(
     onEditPlaylist: () -> Unit,
     onOpenLeaderboard: () -> Unit,
     onReturnToTitle: () -> Unit,
+    keyBindings: GameKeyBindings = GameKeyBindings.defaults(),
+    onEditKeyBindings: () -> Unit = {},
 ) {
     BackHandler(onBack = onResume)
     val pauseContext = LocalContext.current
@@ -1264,7 +1292,27 @@ fun PauseOverlay(
             )
             if (pauseIsTv) {
                 Spacer(modifier = Modifier.height(10.dp))
-                TvControlsLegendCard()
+                TvControlsLegendCard(keyBindings = keyBindings)
+                Spacer(modifier = Modifier.height(8.dp))
+                OutlinedButton(
+                    onClick = onEditKeyBindings,
+                    shape = RoundedCornerShape(12.dp),
+                    border = BorderStroke(1.dp, HudBorderCyan.copy(alpha = 0.45f)),
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .height(48.dp)
+                        .tvFocusHighlight(RoundedCornerShape(12.dp))
+                        .testTag("pause_edit_key_bindings_button"),
+                ) {
+                    Icon(Icons.Filled.Gamepad, contentDescription = null, tint = TextCyanLabel, modifier = Modifier.size(18.dp))
+                    Spacer(modifier = Modifier.width(6.dp))
+                    Text(
+                        text = stringResource(R.string.btn_edit_key_bindings),
+                        color = TextWhiteDigit,
+                        fontWeight = FontWeight.Bold,
+                        maxLines = 1,
+                    )
+                }
             }
             Spacer(modifier = Modifier.height(10.dp))
             Row(

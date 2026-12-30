@@ -66,6 +66,8 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.example.R
+import com.example.data.GameAction
+import com.example.data.GameKeyBindings
 import com.example.game.GameMode
 import com.example.game.GamePhase
 import com.example.game.GameSnapshot
@@ -455,7 +457,10 @@ private fun CompactStatCard(
  * Clean remote / gamepad control legend displayed beside the board on Android TV & widescreen layouts.
  */
 @Composable
-fun TvControlsLegendCard(modifier: Modifier = Modifier) {
+fun TvControlsLegendCard(
+    keyBindings: GameKeyBindings = GameKeyBindings.defaults(),
+    modifier: Modifier = Modifier,
+) {
     Column(
         modifier = modifier
             .fillMaxWidth()
@@ -479,12 +484,30 @@ fun TvControlsLegendCard(modifier: Modifier = Modifier) {
                 overflow = TextOverflow.Ellipsis,
             )
         }
-        LegendKeyRow("← →", stringResource(R.string.tv_hint_move))
-        LegendKeyRow("↑ / Y", stringResource(R.string.tv_hint_rotate))
-        LegendKeyRow("↓", stringResource(R.string.tv_hint_soft))
-        LegendKeyRow("OK / A", stringResource(R.string.tv_hint_drop))
-        LegendKeyRow("L1 / C", stringResource(R.string.tv_hint_hold))
-        LegendKeyRow("MENU / P", stringResource(R.string.tv_hint_pause))
+        LegendKeyRow(
+            keyLabel = "${keyBindings.displayLabel(GameAction.MOVE_LEFT)} ${keyBindings.displayLabel(GameAction.MOVE_RIGHT)}",
+            actionLabel = stringResource(R.string.tv_hint_move),
+        )
+        LegendKeyRow(
+            keyLabel = keyBindings.displayLabel(GameAction.ROTATE),
+            actionLabel = stringResource(R.string.tv_hint_rotate),
+        )
+        LegendKeyRow(
+            keyLabel = keyBindings.displayLabel(GameAction.SOFT_DROP),
+            actionLabel = stringResource(R.string.tv_hint_soft),
+        )
+        LegendKeyRow(
+            keyLabel = keyBindings.displayLabel(GameAction.HARD_DROP),
+            actionLabel = stringResource(R.string.tv_hint_drop),
+        )
+        LegendKeyRow(
+            keyLabel = keyBindings.displayLabel(GameAction.HOLD),
+            actionLabel = stringResource(R.string.tv_hint_hold),
+        )
+        LegendKeyRow(
+            keyLabel = keyBindings.displayLabel(GameAction.PAUSE),
+            actionLabel = stringResource(R.string.tv_hint_pause),
+        )
     }
 }
 

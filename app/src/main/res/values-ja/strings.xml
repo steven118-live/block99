@@ -227,4 +227,19 @@ MP3 / AAC / WAV / M4A / OGG / FLAC を配置してから「再スキャン」を
     <string name="tv_mp3_tab_folders">フォルダ</string>
     <string name="tv_mp3_folder_up">.. 上のフォルダへ</string>
     <string name="tv_mp3_cloud_tip">ヒント：テレビに Google ドライブや X-plore などの対応アプリがある場合は「ファイル管理」から選択できます。</string>
+
+    <!-- Custom Key Bindings -->
+    <string name="btn_edit_key_bindings">操作キーのカスタマイズ</string>
+    <string name="keybind_editor_title">操作キーのカスタマイズ</string>
+    <string name="keybind_editor_hint">項目を選び、リモコン・キーボード・ゲームパッドの任意のボタンを押してください。</string>
+    <string name="keybind_listening_prompt">「%1$s」の新しいキーを押してください（戻るでキャンセル）</string>
+    <string name="keybind_press_any">キー入力待ち…</string>
+    <string name="keybind_updated_notice">「%1$s」を [%2$s] に設定しました</string>
+    <string name="keybind_swapped_notice">「%1$s」を [%2$s] に設定しました（「%3$s」と入替）</string>
+    <string name="keybind_canceled_notice">キー設定をキャンセルしました</string>
+    <string name="keybind_reset_notice">初期キー配置に戻しました</string>
+    <string name="tv_hint_move_left">左へ移動</string>
+    <string name="tv_hint_move_right">右へ移動</string>
+    <string name="cd_close_keybind">キー設定を閉じる</string>
+    <string name="btn_reset_default_keys">初期設定</string>
 </resources>

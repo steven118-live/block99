@@ -7,6 +7,8 @@ import androidx.annotation.StringRes
 import com.example.R
 import com.example.audio.DynamicAudioEngine
 import com.example.data.CustomMusicStore
+import com.example.data.GameAction
+import com.example.data.GameKeyBindings
 import com.example.data.GamePreferences
 import com.example.data.GameSaveStore
 import com.example.data.LeaderboardEntry
@@ -135,6 +137,9 @@ class GameViewModel(
 
     private val _showPlayerRosterEditor = MutableStateFlow(false)
     val showPlayerRosterEditor: StateFlow<Boolean> = _showPlayerRosterEditor.asStateFlow()
+
+    private val _showKeyBindingsEditor = MutableStateFlow(false)
+    val showKeyBindingsEditor: StateFlow<Boolean> = _showKeyBindingsEditor.asStateFlow()
 
     private val _playerRosterNotice = MutableStateFlow<CustomMusicNotice?>(null)
     val playerRosterNotice: StateFlow<CustomMusicNotice?> = _playerRosterNotice.asStateFlow()
@@ -545,6 +550,30 @@ class GameViewModel(
 
     fun closePlayerRosterEditor() {
         _showPlayerRosterEditor.value = false
+    }
+
+    fun openKeyBindingsEditor() {
+        _showKeyBindingsEditor.value = true
+    }
+
+    fun closeKeyBindingsEditor() {
+        _showKeyBindingsEditor.value = false
+    }
+
+    fun updateKeyBinding(action: GameAction, keyCode: Int) {
+        val (updated, _) = _settings.value.keyBindings.withBinding(action, keyCode)
+        _settings.update { it.copy(keyBindings = updated) }
+        viewModelScope.launch {
+            preferences.setKeyBindings(updated)
+        }
+    }
+
+    fun resetKeyBindings() {
+        val defaults = GameKeyBindings.defaults()
+        _settings.update { it.copy(keyBindings = defaults) }
+        viewModelScope.launch {
+            preferences.resetKeyBindings()
+        }
     }
 
     fun addPlayerToRoster(rawName: String) {
