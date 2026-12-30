@@ -1,6 +1,6 @@
 <resources>
-    <string name="app_name">ブロックラッシュ99</string>
-    <string name="game_title_display">ブロックラッシュ99</string>
+    <string name="app_name">BLOCK RUSH 99</string>
+    <string name="game_title_display">BLOCK RUSH 99</string>
 
     <!-- Modes -->
     <string name="mode_stage">ステージ制</string>
@@ -119,11 +119,12 @@
     <string name="playlist_editor_title">プレイリスト編集 (%1$d/%2$d)</string>
     <string name="cd_close_playlist">編集を閉じる</string>
     <string name="playlist_editor_hint">スイッチON時に順番ループ再生（最大 %1$d 曲）。メイン画面の Reset では消えません。</string>
-    <string name="btn_add_mp3">+ *.mp3 追加</string>
+    <string name="btn_add_mp3">+ 音楽を追加</string>
     <string name="btn_playlist_full">上限 10 曲</string>
-    <string name="cd_add_mp3">MP3を追加</string>
+    <string name="cd_add_mp3">音楽ファイルを追加</string>
     <string name="cd_reset_playlist">リストを空にする</string>
-    <string name="playlist_empty">MP3ファイルがありません\n「+ *.mp3 追加」から登録できます（最大10曲）</string>
+    <string name="playlist_empty">音楽ファイルがありません
+上の「+ 音楽を追加」から MP3/AAC/WAV/M4A/OGG/FLAC を追加（最大10曲）</string>
     <string name="playlist_current_track">再生中の曲</string>
     <string name="cd_move_up">%1$s を上へ移動</string>
     <string name="cd_move_down">%1$s を下へ移動</string>
@@ -140,7 +141,7 @@
     <string name="notice_none_added">ファイルは追加されませんでした</string>
     <string name="notice_removed_track">削除：%1$s</string>
     <string name="notice_playlist_cleared">リストを空にし、内蔵BGMに戻しました</string>
-    <string name="notice_skipped_non_mp3">非MP3をスキップ：%1$s</string>
+    <string name="notice_skipped_non_mp3">非対応の音声ファイルをスキップしました: %1$s</string>
     <string name="notice_import_failed">読み込み失敗：%1$s</string>
     <string name="default_player_name">プレイヤー</string>
 
@@ -204,15 +205,21 @@
     <string name="tv_hint_hold">ホールド</string>
     <string name="tv_hint_pause">一時停止</string>
     <string name="notice_no_file_picker">ファイル管理アプリが見つかりません。内蔵BGMは通常どおり再生できます。</string>
-    <string name="tv_mp3_browser_title">ローカル MP3 を選択</string>
+    <string name="tv_mp3_browser_title">ローカル音楽を選択</string>
     <string name="tv_mp3_browser_slots">選択中 %1$d 曲 • 残り %2$d 枠</string>
     <string name="tv_mp3_rescan">再スキャン</string>
-    <string name="tv_mp3_system_picker">システム選択</string>
-    <string name="tv_mp3_permission_prompt">音声ファイルへのアクセスを許可すると、リモコンで Music・Download・USB 内の MP3 を選択できます。</string>
-    <string name="tv_mp3_permission_denied">音声アクセスが許可されていません。許可してスキャンするか、システム選択をお試しください。</string>
-    <string name="tv_mp3_grant_permission">MP3 スキャンを許可</string>
-    <string name="tv_mp3_scanning">MP3 ファイルを検索中…</string>
-    <string name="tv_mp3_empty_hint">MP3 ファイルが見つかりません。\nMusic・Download・USB に .mp3 を配置してから「再スキャン」を押してください。</string>
+    <string name="tv_mp3_system_picker">ファイル管理</string>
+    <string name="tv_mp3_permission_prompt">音声アクセスを許可すると Music・Download・USB の MP3/AAC/WAV/M4A/OGG/FLAC を検索できます。クラウドは「ファイル管理」を利用してください。</string>
+    <string name="tv_mp3_permission_denied">音声アクセスが許可されていません。許可してスキャンするか「ファイル管理」をお試しください。</string>
+    <string name="tv_mp3_grant_permission">音楽スキャンを許可</string>
+    <string name="tv_mp3_scanning">音楽ファイルを検索中…</string>
+    <string name="tv_mp3_empty_hint">音楽ファイルが見つかりません。
+MP3 / AAC / WAV / M4A / OGG / FLAC を配置するか「ファイル管理」からクラウドを選択してください。</string>
     <string name="tv_mp3_cancel">キャンセル</string>
     <string name="tv_mp3_add_selected">選択を追加 (%1$d)</string>
+    <string name="tv_keypad_range_hint">範囲: %1$d ~ %2$d</string>
+    <string name="tv_keypad_clear">クリア</string>
+    <string name="tv_keypad_cancel">キャンセル</string>
+    <string name="tv_keypad_confirm">決定</string>
+    <string name="tv_keypad_edit_hint">OK で入力 • − / + で調整</string>
 </resources>

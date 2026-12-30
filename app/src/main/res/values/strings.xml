@@ -1,6 +1,6 @@
 <resources>
-    <string name="app_name">方塊極速99</string>
-    <string name="game_title_display">Block Rush 99</string>
+    <string name="app_name">BLOCK RUSH 99</string>
+    <string name="game_title_display">BLOCK RUSH 99</string>
 
     <!-- Modes -->
     <string name="mode_stage">Stage Mode</string>
@@ -119,11 +119,12 @@
     <string name="playlist_editor_title">Edit Playlist (%1$d/%2$d)</string>
     <string name="cd_close_playlist">Close playlist</string>
     <string name="playlist_editor_hint">Loops in order when switch is ON (max %1$d). Main Reset keeps this list.</string>
-    <string name="btn_add_mp3">+ Add *.mp3</string>
+    <string name="btn_add_mp3">+ Add Audio</string>
     <string name="btn_playlist_full">Full (10)</string>
-    <string name="cd_add_mp3">Add MP3</string>
+    <string name="cd_add_mp3">Add audio files</string>
     <string name="cd_reset_playlist">Clear playlist</string>
-    <string name="playlist_empty">No MP3 tracks yet.\nTap \"+ Add *.mp3\" above (max 10).</string>
+    <string name="playlist_empty">No audio tracks yet
+Tap "+ Add Audio" above to add MP3/AAC/WAV/M4A/OGG/FLAC (max 10)</string>
     <string name="playlist_current_track">Current track</string>
     <string name="cd_move_up">Move %1$s up</string>
     <string name="cd_move_down">Move %1$s down</string>
@@ -140,7 +141,7 @@
     <string name="notice_none_added">No files added.</string>
     <string name="notice_removed_track">Removed: %1$s</string>
     <string name="notice_playlist_cleared">Playlist cleared. Switched to built-in music.</string>
-    <string name="notice_skipped_non_mp3">Skipped non-MP3: %1$s</string>
+    <string name="notice_skipped_non_mp3">Skipped unsupported audio file: %1$s</string>
     <string name="notice_import_failed">Import failed: %1$s</string>
     <string name="default_player_name">Player</string>
 
@@ -204,15 +205,21 @@
     <string name="tv_hint_hold">Hold</string>
     <string name="tv_hint_pause">Pause</string>
     <string name="notice_no_file_picker">No file manager found on this device. Built-in music continues normally.</string>
-    <string name="tv_mp3_browser_title">Select Local MP3</string>
+    <string name="tv_mp3_browser_title">Select Audio Files</string>
     <string name="tv_mp3_browser_slots">Selected %1$d • %2$d slots left</string>
     <string name="tv_mp3_rescan">Rescan</string>
-    <string name="tv_mp3_system_picker">System Picker</string>
-    <string name="tv_mp3_permission_prompt">Allow audio access so you can browse MP3 files in Music, Download, or USB drives using your TV remote.</string>
-    <string name="tv_mp3_permission_denied">Audio access was denied. Grant permission to scan MP3 files, or try the System Picker.</string>
-    <string name="tv_mp3_grant_permission">Allow MP3 Scan</string>
-    <string name="tv_mp3_scanning">Scanning MP3 files…</string>
-    <string name="tv_mp3_empty_hint">No MP3 files found yet.\nPlace .mp3 files in Music, Download, or a USB drive, then press Rescan.</string>
+    <string name="tv_mp3_system_picker">File Manager</string>
+    <string name="tv_mp3_permission_prompt">Allow audio access to browse MP3/AAC/WAV/M4A/OGG/FLAC files in Music, Download, or USB drives, or use File Manager for cloud storage.</string>
+    <string name="tv_mp3_permission_denied">Audio access was denied. Grant permission to scan local audio, or open File Manager.</string>
+    <string name="tv_mp3_grant_permission">Allow Audio Scan</string>
+    <string name="tv_mp3_scanning">Scanning audio files…</string>
+    <string name="tv_mp3_empty_hint">No audio files found yet.
+Place MP3, AAC, WAV, M4A, OGG, or FLAC files in Music, Download, or USB, or use File Manager for cloud drives.</string>
     <string name="tv_mp3_cancel">Cancel</string>
     <string name="tv_mp3_add_selected">Add Selected (%1$d)</string>
+    <string name="tv_keypad_range_hint">Range: %1$d ~ %2$d</string>
+    <string name="tv_keypad_clear">Clear</string>
+    <string name="tv_keypad_cancel">Cancel</string>
+    <string name="tv_keypad_confirm">OK</string>
+    <string name="tv_keypad_edit_hint">Press OK to type • Use − / +</string>
 </resources>

@@ -72,6 +72,7 @@ import androidx.compose.ui.unit.sp
 import androidx.core.content.ContextCompat
 import com.example.R
 import com.example.data.MAX_PLAYLIST_SIZE
+import com.example.data.isSupportedAudioFile
 import com.example.ui.theme.ChakraPetchFontFamily
 import com.example.ui.theme.ErrorCoral
 import com.example.ui.theme.GoldRank
@@ -155,8 +156,7 @@ private suspend fun scanLocalMp3Files(context: Context): List<LocalMp3Item> = wi
                 val name = (if (nameCol >= 0) cursor.getString(nameCol) else null)?.takeIf { it.isNotBlank() } ?: continue
                 val mime = (if (mimeCol >= 0) cursor.getString(mimeCol) else null)?.lowercase(Locale.ROOT).orEmpty()
                 val size = if (sizeCol >= 0) cursor.getLong(sizeCol) else 0L
-                val isMp3 = name.lowercase(Locale.ROOT).endsWith(".mp3") || mime == "audio/mpeg" || mime == "audio/mp3"
-                if (!isMp3 || size <= 0L) continue
+                if (!isSupportedAudioFile(name, mime) || size <= 0L) continue
 
                 val rawPath = (if (pathCol >= 0) cursor.getString(pathCol) else null).orEmpty()
                 val folder = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) {
@@ -194,7 +194,7 @@ private suspend fun scanLocalMp3Files(context: Context): List<LocalMp3Item> = wi
             if (dir != null && dir.exists() && dir.isDirectory && dir.canRead()) {
                 dir.listFiles()?.forEach { file ->
                     if (file.isFile && file.canRead() && file.length() > 0L &&
-                        file.name.lowercase(Locale.ROOT).endsWith(".mp3")
+                        isSupportedAudioFile(file.name, "")
                     ) {
                         val dedupeKey = "${file.name.lowercase(Locale.ROOT)}|${file.length()}"
                         if (seenKeys.add(dedupeKey)) {
@@ -477,7 +477,11 @@ fun TvMp3BrowserOverlay(
                             val isSelected = item.uri in selectedUris
                             val canSelectMore = selectedUris.size < remainingSlots
                             val enabled = isSelected || canSelectMore
+                            val formatBadge = item.displayName.substringAfterLast('.', "AUDIO")
+                                .uppercase(Locale.ROOT)
+                                .take(4)
                             val metaParts = listOf(
+                                formatBadge,
                                 item.folderName,
                                 formatDurationShort(item.durationMs),
                                 formatFileSizeShort(item.sizeBytes),

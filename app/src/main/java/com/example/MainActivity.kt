@@ -1,6 +1,9 @@
 package com.example
 
+import android.app.Activity
 import android.content.ActivityNotFoundException
+import android.content.Intent
+import android.net.Uri
 import android.content.ContextWrapper
 import android.content.res.AssetManager
 import android.content.res.Configuration
@@ -24,7 +27,9 @@ import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
-import androidx.compose.foundation.layout.safeDrawing
+import androidx.compose.foundation.layout.displayCutout
+import androidx.compose.foundation.layout.systemBars
+import androidx.compose.foundation.layout.union
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.layout.windowInsetsPadding
@@ -60,6 +65,7 @@ import com.example.data.GameDatabase
 import com.example.data.GamePreferences
 import com.example.data.GameSaveStore
 import com.example.data.LeaderboardRepository
+import com.example.data.SUPPORTED_AUDIO_MIME_TYPES
 import com.example.game.GamePhase
 import com.example.ui.game.GameBoardCanvas
 import com.example.ui.game.GameHud
@@ -155,19 +161,53 @@ private fun GameScreen(
     val isTv = remember(baseContext) { isTelevisionDevice(baseContext) }
     var showTvMp3Browser by remember { mutableStateOf(false) }
 
-    // Zero-permission SAF multi-document picker for adding local .mp3 files (phones/tablets & optional TV fallback)
-    val mp3PickerLauncher = rememberLauncherForActivityResult(
-        contract = ActivityResultContracts.OpenMultipleDocuments(),
-    ) { uris ->
-        if (uris.isNotEmpty()) {
-            vm.addPlaylistTracks(uris)
+    // File Manager / Cloud Drive audio picker (supports MP3, AAC, M4A, WAV, OGG, FLAC, OPUS, etc.)
+    val fileManagerLauncher = rememberLauncherForActivityResult(
+        contract = ActivityResultContracts.StartActivityForResult(),
+    ) { result ->
+        if (result.resultCode == Activity.RESULT_OK) {
+            val data = result.data
+            val picked = mutableListOf<Uri>()
+            val clip = data?.clipData
+            if (clip != null) {
+                for (i in 0 until clip.itemCount) {
+                    clip.getItemAt(i).uri?.let { picked.add(it) }
+                }
+            }
+            data?.data?.let { single ->
+                if (single !in picked) picked.add(single)
+            }
+            if (picked.isNotEmpty()) {
+                vm.addPlaylistTracks(picked)
+            }
         }
     }
+    val fileManagerChooserTitle = androidx.compose.ui.res.stringResource(R.string.tv_mp3_system_picker)
     val launchSystemMp3Picker: () -> Unit = {
+        val openDocIntent = Intent(Intent.ACTION_OPEN_DOCUMENT).apply {
+            addCategory(Intent.CATEGORY_OPENABLE)
+            type = "audio/*"
+            putExtra(Intent.EXTRA_MIME_TYPES, SUPPORTED_AUDIO_MIME_TYPES)
+            putExtra(Intent.EXTRA_ALLOW_MULTIPLE, true)
+            // Keep cloud storage providers (Google Drive, OneDrive, NAS, etc.) visible in File Manager
+            addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION)
+        }
         try {
-            mp3PickerLauncher.launch(arrayOf("audio/mpeg", "audio/mp3", "audio/*"))
+            fileManagerLauncher.launch(openDocIntent)
         } catch (_: ActivityNotFoundException) {
-            showTvMp3Browser = true
+            // Fall back to File Manager / Cloud Drive chooser via ACTION_GET_CONTENT
+            val getContentIntent = Intent(Intent.ACTION_GET_CONTENT).apply {
+                addCategory(Intent.CATEGORY_OPENABLE)
+                type = "audio/*"
+                putExtra(Intent.EXTRA_MIME_TYPES, SUPPORTED_AUDIO_MIME_TYPES)
+                putExtra(Intent.EXTRA_ALLOW_MULTIPLE, true)
+                addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION)
+            }
+            try {
+                fileManagerLauncher.launch(Intent.createChooser(getContentIntent, fileManagerChooserTitle))
+            } catch (_: ActivityNotFoundException) {
+                showTvMp3Browser = true
+            }
         }
     }
     val launchMp3Picker: () -> Unit = {
@@ -323,7 +363,7 @@ private fun GameScreen(
         BoxWithConstraints(
             modifier = Modifier
                 .fillMaxSize()
-                .windowInsetsPadding(WindowInsets.safeDrawing),
+                .windowInsetsPadding(WindowInsets.systemBars.union(WindowInsets.displayCutout)),
             contentAlignment = Alignment.Center,
         ) {
             val useWideLayout = isTv || (maxWidth > maxHeight && maxWidth >= 560.dp)

@@ -15,6 +15,7 @@ import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.heightIn
+import androidx.compose.foundation.layout.imePadding
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
@@ -188,38 +189,28 @@ fun ReadyOverlay(
                 .verticalScroll(rememberScrollState())
                 .testTag("ready_overlay"),
         ) {
-            Row(
-                verticalAlignment = Alignment.CenterVertically,
-                horizontalArrangement = Arrangement.spacedBy(8.dp),
-            ) {
-                Text(
-                    text = "BLOCK RUSH 99",
-                    color = TextCyanLabel,
-                    fontFamily = OrbitronFontFamily,
-                    fontWeight = FontWeight.Bold,
-                    fontSize = 20.sp,
-                    letterSpacing = 1.6.sp,
-                )
-                Text(
-                    text = "v${BuildConfig.VERSION_NAME}",
-                    color = GoldRank,
-                    fontFamily = JetBrainsMonoFontFamily,
-                    fontWeight = FontWeight.Bold,
-                    fontSize = 11.sp,
-                    modifier = Modifier
-                        .clip(RoundedCornerShape(8.dp))
-                        .background(Color(0xFF142E63))
-                        .border(1.dp, GoldRank.copy(alpha = 0.7f), RoundedCornerShape(8.dp))
-                        .padding(horizontal = 7.dp, vertical = 2.dp)
-                        .testTag("app_version_badge"),
-                )
-            }
             Text(
-                text = stringResource(R.string.game_title_display),
-                color = TextWhiteDigit,
-                fontFamily = ChakraPetchFontFamily,
+                text = "BLOCK RUSH 99",
+                color = TextCyanLabel,
+                fontFamily = OrbitronFontFamily,
                 fontWeight = FontWeight.Bold,
-                fontSize = 17.sp,
+                fontSize = 21.sp,
+                letterSpacing = 1.8.sp,
+                textAlign = TextAlign.Center,
+            )
+            Spacer(modifier = Modifier.height(4.dp))
+            Text(
+                text = "v${BuildConfig.VERSION_NAME}",
+                color = GoldRank,
+                fontFamily = JetBrainsMonoFontFamily,
+                fontWeight = FontWeight.Bold,
+                fontSize = 11.sp,
+                modifier = Modifier
+                    .clip(RoundedCornerShape(8.dp))
+                    .background(Color(0xFF142E63))
+                    .border(1.dp, GoldRank.copy(alpha = 0.7f), RoundedCornerShape(8.dp))
+                    .padding(horizontal = 9.dp, vertical = 2.dp)
+                    .testTag("app_version_badge"),
             )
             Spacer(modifier = Modifier.height(4.dp))
             Text(
@@ -418,44 +409,59 @@ fun ReadyOverlay(
                     }
                 }
                 Spacer(modifier = Modifier.height(6.dp))
-                val targetFocusManager = LocalFocusManager.current
-                OutlinedTextField(
-                    value = customTargetDraft,
-                    onValueChange = { raw ->
-                        val digitsOnly = raw.filter { it.isDigit() }.take(5)
-                        customTargetDraft = digitsOnly
-                        digitsOnly.toIntOrNull()?.let { parsed ->
-                            if (parsed in MIN_STAGE_TARGET_LINES..MAX_STAGE_TARGET_LINES) {
-                                onSelectStageTarget(parsed)
-                            }
-                        }
-                    },
-                    label = { Text(stringResource(R.string.custom_target_label), color = TextMutedBlue, fontSize = 11.sp) },
-                    singleLine = true,
-                    keyboardOptions = KeyboardOptions(
-                        keyboardType = KeyboardType.Number,
-                        imeAction = ImeAction.Next,
-                    ),
-                    keyboardActions = KeyboardActions(
-                        onNext = {
-                            if (!targetFocusManager.moveFocus(FocusDirection.Down)) {
-                                targetFocusManager.moveFocus(FocusDirection.Next)
+                if (readyIsTv) {
+                    TvNumericStepperField(
+                        label = stringResource(R.string.custom_target_label),
+                        value = selectedStageTarget,
+                        minValue = MIN_STAGE_TARGET_LINES,
+                        maxValue = MAX_STAGE_TARGET_LINES,
+                        step = 10,
+                        testTag = "custom_target_input",
+                        onValueCommit = { parsed ->
+                            customTargetDraft = if (parsed in STAGE_LINE_PRESETS) "" else parsed.toString()
+                            onSelectStageTarget(parsed)
+                        },
+                    )
+                } else {
+                    val targetFocusManager = LocalFocusManager.current
+                    OutlinedTextField(
+                        value = customTargetDraft,
+                        onValueChange = { raw ->
+                            val digitsOnly = raw.filter { it.isDigit() }.take(5)
+                            customTargetDraft = digitsOnly
+                            digitsOnly.toIntOrNull()?.let { parsed ->
+                                if (parsed in MIN_STAGE_TARGET_LINES..MAX_STAGE_TARGET_LINES) {
+                                    onSelectStageTarget(parsed)
+                                }
                             }
                         },
-                    ),
-                    colors = OutlinedTextFieldDefaults.colors(
-                        focusedBorderColor = GoldRank,
-                        unfocusedBorderColor = HudBorderCyan.copy(alpha = 0.5f),
-                        focusedTextColor = TextWhiteDigit,
-                        unfocusedTextColor = TextWhiteDigit,
-                        cursorColor = GoldRank,
-                    ),
-                    shape = RoundedCornerShape(10.dp),
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .tvTextFieldFocusNavigation()
-                        .testTag("custom_target_input"),
-                )
+                        label = { Text(stringResource(R.string.custom_target_label), color = TextMutedBlue, fontSize = 11.sp) },
+                        singleLine = true,
+                        keyboardOptions = KeyboardOptions(
+                            keyboardType = KeyboardType.Number,
+                            imeAction = ImeAction.Next,
+                        ),
+                        keyboardActions = KeyboardActions(
+                            onNext = {
+                                if (!targetFocusManager.moveFocus(FocusDirection.Down)) {
+                                    targetFocusManager.moveFocus(FocusDirection.Next)
+                                }
+                            },
+                        ),
+                        colors = OutlinedTextFieldDefaults.colors(
+                            focusedBorderColor = GoldRank,
+                            unfocusedBorderColor = HudBorderCyan.copy(alpha = 0.5f),
+                            focusedTextColor = TextWhiteDigit,
+                            unfocusedTextColor = TextWhiteDigit,
+                            cursorColor = GoldRank,
+                        ),
+                        shape = RoundedCornerShape(10.dp),
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .tvTextFieldFocusNavigation()
+                            .testTag("custom_target_input"),
+                    )
+                }
             } else {
                 Spacer(modifier = Modifier.height(10.dp))
                 Text(
@@ -546,44 +552,59 @@ fun ReadyOverlay(
                         }
                     }
                     Spacer(modifier = Modifier.height(6.dp))
-                    val speedFocusManager = LocalFocusManager.current
-                    OutlinedTextField(
-                        value = customSpeedStepDraft,
-                        onValueChange = { raw ->
-                            val digitsOnly = raw.filter { it.isDigit() }.take(5)
-                            customSpeedStepDraft = digitsOnly
-                            digitsOnly.toIntOrNull()?.let { parsed ->
-                                if (parsed in MIN_STAGE_TARGET_LINES..MAX_STAGE_TARGET_LINES) {
-                                    onSelectSingleSpeedStep(parsed)
-                                }
-                            }
-                        },
-                        label = { Text(stringResource(R.string.single_speed_custom_label), color = TextMutedBlue, fontSize = 11.sp) },
-                        singleLine = true,
-                        keyboardOptions = KeyboardOptions(
-                            keyboardType = KeyboardType.Number,
-                            imeAction = ImeAction.Next,
-                        ),
-                        keyboardActions = KeyboardActions(
-                            onNext = {
-                                if (!speedFocusManager.moveFocus(FocusDirection.Down)) {
-                                    speedFocusManager.moveFocus(FocusDirection.Next)
+                    if (readyIsTv) {
+                        TvNumericStepperField(
+                            label = stringResource(R.string.single_speed_custom_label),
+                            value = singleSpeedStepLines,
+                            minValue = MIN_STAGE_TARGET_LINES,
+                            maxValue = MAX_STAGE_TARGET_LINES,
+                            step = 10,
+                            testTag = "custom_speed_step_input",
+                            onValueCommit = { parsed ->
+                                customSpeedStepDraft = if (parsed in STAGE_LINE_PRESETS) "" else parsed.toString()
+                                onSelectSingleSpeedStep(parsed)
+                            },
+                        )
+                    } else {
+                        val speedFocusManager = LocalFocusManager.current
+                        OutlinedTextField(
+                            value = customSpeedStepDraft,
+                            onValueChange = { raw ->
+                                val digitsOnly = raw.filter { it.isDigit() }.take(5)
+                                customSpeedStepDraft = digitsOnly
+                                digitsOnly.toIntOrNull()?.let { parsed ->
+                                    if (parsed in MIN_STAGE_TARGET_LINES..MAX_STAGE_TARGET_LINES) {
+                                        onSelectSingleSpeedStep(parsed)
+                                    }
                                 }
                             },
-                        ),
-                        colors = OutlinedTextFieldDefaults.colors(
-                            focusedBorderColor = GoldRank,
-                            unfocusedBorderColor = HudBorderCyan.copy(alpha = 0.5f),
-                            focusedTextColor = TextWhiteDigit,
-                            unfocusedTextColor = TextWhiteDigit,
-                            cursorColor = GoldRank,
-                        ),
-                        shape = RoundedCornerShape(10.dp),
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .tvTextFieldFocusNavigation()
-                            .testTag("custom_speed_step_input"),
-                    )
+                            label = { Text(stringResource(R.string.single_speed_custom_label), color = TextMutedBlue, fontSize = 11.sp) },
+                            singleLine = true,
+                            keyboardOptions = KeyboardOptions(
+                                keyboardType = KeyboardType.Number,
+                                imeAction = ImeAction.Next,
+                            ),
+                            keyboardActions = KeyboardActions(
+                                onNext = {
+                                    if (!speedFocusManager.moveFocus(FocusDirection.Down)) {
+                                        speedFocusManager.moveFocus(FocusDirection.Next)
+                                    }
+                                },
+                            ),
+                            colors = OutlinedTextFieldDefaults.colors(
+                                focusedBorderColor = GoldRank,
+                                unfocusedBorderColor = HudBorderCyan.copy(alpha = 0.5f),
+                                focusedTextColor = TextWhiteDigit,
+                                unfocusedTextColor = TextWhiteDigit,
+                                cursorColor = GoldRank,
+                            ),
+                            shape = RoundedCornerShape(10.dp),
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .tvTextFieldFocusNavigation()
+                                .testTag("custom_speed_step_input"),
+                        )
+                    }
                 }
             }
 
@@ -773,54 +794,73 @@ fun ReadyOverlay(
                 modifier = Modifier.fillMaxWidth(),
             )
             Spacer(modifier = Modifier.height(4.dp))
-            val levelFocusManager = LocalFocusManager.current
-            OutlinedTextField(
-                value = levelDraft,
-                onValueChange = { raw ->
-                    val digitsOnly = raw.filter { it.isDigit() }.take(2)
-                    levelDraft = digitsOnly
-                    resetNoticeVisible = false
-                    digitsOnly.toIntOrNull()?.let { parsed ->
-                        if (parsed in 1..MAX_LEVEL) {
-                            onSelectLevel(parsed)
-                        }
-                    }
-                },
-                label = {
-                    Text(
-                        text = stringResource(
-                            if (selectedMode == GameMode.STAGE) R.string.level_input_stage else R.string.level_input_single,
-                            MAX_LEVEL,
-                        ),
-                        color = TextMutedBlue,
-                        fontSize = 11.sp,
-                    )
-                },
-                singleLine = true,
-                keyboardOptions = KeyboardOptions(
-                    keyboardType = KeyboardType.Number,
-                    imeAction = ImeAction.Next,
-                ),
-                keyboardActions = KeyboardActions(
-                    onNext = {
-                        if (!levelFocusManager.moveFocus(FocusDirection.Down)) {
-                            levelFocusManager.moveFocus(FocusDirection.Next)
+            if (readyIsTv) {
+                TvNumericStepperField(
+                    label = stringResource(
+                        if (selectedMode == GameMode.STAGE) R.string.level_input_stage else R.string.level_input_single,
+                        MAX_LEVEL,
+                    ),
+                    value = selectedLevel,
+                    minValue = 1,
+                    maxValue = MAX_LEVEL,
+                    step = 1,
+                    testTag = "start_level_input",
+                    onValueCommit = { parsed ->
+                        levelDraft = parsed.toString()
+                        resetNoticeVisible = false
+                        onSelectLevel(parsed)
+                    },
+                )
+            } else {
+                val levelFocusManager = LocalFocusManager.current
+                OutlinedTextField(
+                    value = levelDraft,
+                    onValueChange = { raw ->
+                        val digitsOnly = raw.filter { it.isDigit() }.take(2)
+                        levelDraft = digitsOnly
+                        resetNoticeVisible = false
+                        digitsOnly.toIntOrNull()?.let { parsed ->
+                            if (parsed in 1..MAX_LEVEL) {
+                                onSelectLevel(parsed)
+                            }
                         }
                     },
-                ),
-                colors = OutlinedTextFieldDefaults.colors(
-                    focusedBorderColor = HudBorderBright,
-                    unfocusedBorderColor = HudBorderCyan.copy(alpha = 0.55f),
-                    focusedTextColor = TextWhiteDigit,
-                    unfocusedTextColor = TextWhiteDigit,
-                    cursorColor = HudBorderBright,
-                ),
-                shape = RoundedCornerShape(10.dp),
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .tvTextFieldFocusNavigation()
-                    .testTag("start_level_input"),
-            )
+                    label = {
+                        Text(
+                            text = stringResource(
+                                if (selectedMode == GameMode.STAGE) R.string.level_input_stage else R.string.level_input_single,
+                                MAX_LEVEL,
+                            ),
+                            color = TextMutedBlue,
+                            fontSize = 11.sp,
+                        )
+                    },
+                    singleLine = true,
+                    keyboardOptions = KeyboardOptions(
+                        keyboardType = KeyboardType.Number,
+                        imeAction = ImeAction.Next,
+                    ),
+                    keyboardActions = KeyboardActions(
+                        onNext = {
+                            if (!levelFocusManager.moveFocus(FocusDirection.Down)) {
+                                levelFocusManager.moveFocus(FocusDirection.Next)
+                            }
+                        },
+                    ),
+                    colors = OutlinedTextFieldDefaults.colors(
+                        focusedBorderColor = HudBorderBright,
+                        unfocusedBorderColor = HudBorderCyan.copy(alpha = 0.55f),
+                        focusedTextColor = TextWhiteDigit,
+                        unfocusedTextColor = TextWhiteDigit,
+                        cursorColor = HudBorderBright,
+                    ),
+                    shape = RoundedCornerShape(10.dp),
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .tvTextFieldFocusNavigation()
+                        .testTag("start_level_input"),
+                )
+            }
             Spacer(modifier = Modifier.height(4.dp))
             val usingPlaylistReady = useCustomPlaylist && playlistCount > 0
             Text(
@@ -1570,10 +1610,13 @@ fun LeaderboardOverlay(
 
 @Composable
 private fun OverlayBackdrop(content: @Composable () -> Unit) {
+    val ctx = LocalContext.current
+    val isTv = remember(ctx) { isTelevisionDevice(ctx) }
     Box(
         modifier = Modifier
             .fillMaxSize()
             .background(Color(0xC2050D26))
+            .then(if (isTv) Modifier else Modifier.imePadding())
             .padding(16.dp),
         contentAlignment = Alignment.Center,
     ) {

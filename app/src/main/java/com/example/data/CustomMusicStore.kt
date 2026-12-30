@@ -13,6 +13,52 @@ import java.util.UUID
 const val MAX_PLAYLIST_SIZE = 10
 private const val MAX_CUSTOM_MP3_BYTES = 50L * 1024L * 1024L // 50 MB per file safety cap
 
+val SUPPORTED_AUDIO_EXTENSIONS = setOf(
+    "mp3", "aac", "m4a", "wav", "ogg", "flac", "opus", "wma", "3gp", "amr", "mka", "weba",
+)
+
+val SUPPORTED_AUDIO_MIME_TYPES = arrayOf(
+    "audio/mpeg",
+    "audio/mp3",
+    "audio/aac",
+    "audio/aacp",
+    "audio/mp4",
+    "audio/x-m4a",
+    "audio/m4a",
+    "audio/wav",
+    "audio/x-wav",
+    "audio/ogg",
+    "audio/flac",
+    "audio/x-flac",
+    "audio/opus",
+    "audio/3gpp",
+    "audio/*",
+)
+
+fun isSupportedAudioFile(displayName: String, mimeType: String): Boolean {
+    val ext = displayName.substringAfterLast('.', "").lowercase()
+    if (ext in SUPPORTED_AUDIO_EXTENSIONS) return true
+    val mime = mimeType.lowercase()
+    return mime.startsWith("audio/") && !mime.contains("midi")
+}
+
+private fun resolveAudioExtension(displayName: String, mimeType: String): String {
+    val ext = displayName.substringAfterLast('.', "").lowercase()
+    if (ext in SUPPORTED_AUDIO_EXTENSIONS) return ext
+    val mime = mimeType.lowercase()
+    return when {
+        "aac" in mime -> "aac"
+        "mp4" in mime || "m4a" in mime -> "m4a"
+        "wav" in mime -> "wav"
+        "ogg" in mime -> "ogg"
+        "flac" in mime -> "flac"
+        "opus" in mime -> "opus"
+        "3gp" in mime -> "3gp"
+        "wma" in mime -> "wma"
+        else -> "mp3"
+    }
+}
+
 data class PlaylistTrack(
     val id: String,
     val displayName: String,
@@ -92,20 +138,17 @@ class CustomMusicStore(context: Context) {
                 val mimeType = resolver.getType(uri).orEmpty().lowercase()
                 val lowerName = displayName.lowercase()
 
-                val looksLikeMp3 = lowerName.endsWith(".mp3") ||
-                    mimeType == "audio/mpeg" ||
-                    mimeType == "audio/mp3" ||
-                    mimeType == "audio/x-mpeg" ||
-                    mimeType == "audio/mpeg3"
+                val isSupported = isSupportedAudioFile(lowerName, mimeType)
 
-                if (!looksLikeMp3) {
+                if (!isSupported) {
                     skipped++
                     if (firstError == null) firstError = PlaylistImportError.NonMp3(displayName)
                     continue
                 }
 
                 val trackId = UUID.randomUUID().toString().replace("-", "").take(12)
-                val targetName = "track_$trackId.mp3"
+                val ext = resolveAudioExtension(lowerName, mimeType)
+                val targetName = "track_$trackId.$ext"
                 val targetFile = File(playlistDir, targetName)
                 val tempFile = File(playlistDir, "$targetName.tmp")
 
@@ -202,7 +245,8 @@ class CustomMusicStore(context: Context) {
             current.forEach { fileForTrack(it).delete() }
             // Remove any stray .mp3/.tmp files in playlistDir
             playlistDir.listFiles()?.forEach { f ->
-                if (f.name.endsWith(".mp3") || f.name.endsWith(".tmp")) {
+                val ext = f.name.substringAfterLast('.', "").lowercase()
+                if (ext in SUPPORTED_AUDIO_EXTENSIONS || ext == "tmp") {
                     f.delete()
                 }
             }

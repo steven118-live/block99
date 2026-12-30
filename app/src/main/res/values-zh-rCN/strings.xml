@@ -1,6 +1,6 @@
 <resources>
-    <string name="app_name">方块极速99</string>
-    <string name="game_title_display">方块极速99</string>
+    <string name="app_name">BLOCK RUSH 99</string>
+    <string name="game_title_display">BLOCK RUSH 99</string>
 
     <!-- Modes -->
     <string name="mode_stage">过关模式</string>
@@ -119,11 +119,12 @@
     <string name="playlist_editor_title">编辑播放列表 (%1$d/%2$d)</string>
     <string name="cd_close_playlist">关闭播放列表</string>
     <string name="playlist_editor_hint">开关开启时会顺序循环播放（最多 %1$d 首）；主画面 Reset 不会清除列表。</string>
-    <string name="btn_add_mp3">+ 添加 *.mp3</string>
+    <string name="btn_add_mp3">+ 添加音乐</string>
     <string name="btn_playlist_full">已满 10 首</string>
-    <string name="cd_add_mp3">添加 MP3</string>
+    <string name="cd_add_mp3">添加音乐文件</string>
     <string name="cd_reset_playlist">清空播放列表</string>
-    <string name="playlist_empty">目前尚无任何 MP3 文件\n请点击上方“+ 添加 *.mp3”加入（最多 10 首）</string>
+    <string name="playlist_empty">目前尚无任何音乐文件
+请点击上方“+ 添加音乐”加入 MP3/AAC/WAV/M4A/OGG/FLAC（最多 10 首）</string>
     <string name="playlist_current_track">当前曲目</string>
     <string name="cd_move_up">上移 %1$s</string>
     <string name="cd_move_down">下移 %1$s</string>
@@ -140,7 +141,7 @@
     <string name="notice_none_added">未添加任何文件</string>
     <string name="notice_removed_track">已移除：%1$s</string>
     <string name="notice_playlist_cleared">已清空 MP3 播放列表，切回默认音乐</string>
-    <string name="notice_skipped_non_mp3">已跳过非 .mp3 文件：%1$s</string>
+    <string name="notice_skipped_non_mp3">已跳过不支持的音频文件：%1$s</string>
     <string name="notice_import_failed">导入失败：%1$s</string>
     <string name="default_player_name">方块玩家</string>
 
@@ -204,15 +205,21 @@
     <string name="tv_hint_hold">暂存方块</string>
     <string name="tv_hint_pause">暂停／继续</string>
     <string name="notice_no_file_picker">此设备未安装文件管理 App，无法选取本地 MP3，内置配乐仍可正常播放。</string>
-    <string name="tv_mp3_browser_title">选择本机 MP3</string>
+    <string name="tv_mp3_browser_title">选择本机音乐</string>
     <string name="tv_mp3_browser_slots">已选 %1$d 首 • 尚可添加 %2$d 首</string>
     <string name="tv_mp3_rescan">重新扫描</string>
-    <string name="tv_mp3_system_picker">系统选择器</string>
-    <string name="tv_mp3_permission_prompt">请允许读取音频文件，即可直接用遥控器浏览 Music、Download 与 U 盘中的 MP3。</string>
-    <string name="tv_mp3_permission_denied">尚未取得音频读取权限。请重新授权以扫描 MP3，或改用“系统选择器”。</string>
-    <string name="tv_mp3_grant_permission">授权搜索 MP3</string>
-    <string name="tv_mp3_scanning">正在扫描 MP3 文件…</string>
-    <string name="tv_mp3_empty_hint">尚未找到 MP3 文件。\n请将 .mp3 放入 Music、Download 或 U 盘后，按“重新扫描”。</string>
+    <string name="tv_mp3_system_picker">文件管理器</string>
+    <string name="tv_mp3_permission_prompt">请允许读取音频文件，即可浏览 Music、Download 与 U 盘的 MP3/AAC/WAV/M4A/OGG/FLAC，或使用“文件管理器”访问云盘。</string>
+    <string name="tv_mp3_permission_denied">尚未取得音频读取权限。请重新授权以扫描本机音乐，或改用“文件管理器”。</string>
+    <string name="tv_mp3_grant_permission">授权扫描音乐</string>
+    <string name="tv_mp3_scanning">正在扫描音乐文件…</string>
+    <string name="tv_mp3_empty_hint">尚未找到音乐文件。
+请将 MP3、AAC、WAV、M4A、OGG 或 FLAC 放入 Music、Download 或 U 盘，或点“文件管理器”从云盘选取。</string>
     <string name="tv_mp3_cancel">取消</string>
     <string name="tv_mp3_add_selected">添加已选 (%1$d)</string>
+    <string name="tv_keypad_range_hint">有效范围：%1$d ~ %2$d</string>
+    <string name="tv_keypad_clear">清除</string>
+    <string name="tv_keypad_cancel">取消</string>
+    <string name="tv_keypad_confirm">确定</string>
+    <string name="tv_keypad_edit_hint">按 OK 输入数字 • 或用 − / + 调整</string>
 </resources>
