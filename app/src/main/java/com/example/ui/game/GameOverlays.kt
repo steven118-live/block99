@@ -24,6 +24,7 @@ import androidx.compose.foundation.lazy.itemsIndexed
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.text.KeyboardActions
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
@@ -74,11 +75,14 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.focus.FocusDirection
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.platform.LocalFocusManager
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.input.ImeAction
 import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
@@ -364,6 +368,7 @@ fun ReadyOverlay(
                                     color = if (active) GoldRank else HudBorderCyan.copy(alpha = 0.45f),
                                     shape = RoundedCornerShape(10.dp),
                                 )
+                                .tvFocusHighlight(RoundedCornerShape(10.dp))
                                 .clickable {
                                     customTargetDraft = ""
                                     onSelectStageTarget(preset)
@@ -382,6 +387,7 @@ fun ReadyOverlay(
                     }
                 }
                 Spacer(modifier = Modifier.height(6.dp))
+                val targetFocusManager = LocalFocusManager.current
                 OutlinedTextField(
                     value = customTargetDraft,
                     onValueChange = { raw ->
@@ -395,7 +401,17 @@ fun ReadyOverlay(
                     },
                     label = { Text(stringResource(R.string.custom_target_label), color = TextMutedBlue, fontSize = 11.sp) },
                     singleLine = true,
-                    keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number),
+                    keyboardOptions = KeyboardOptions(
+                        keyboardType = KeyboardType.Number,
+                        imeAction = ImeAction.Next,
+                    ),
+                    keyboardActions = KeyboardActions(
+                        onNext = {
+                            if (!targetFocusManager.moveFocus(FocusDirection.Down)) {
+                                targetFocusManager.moveFocus(FocusDirection.Next)
+                            }
+                        },
+                    ),
                     colors = OutlinedTextFieldDefaults.colors(
                         focusedBorderColor = GoldRank,
                         unfocusedBorderColor = HudBorderCyan.copy(alpha = 0.5f),
@@ -406,6 +422,7 @@ fun ReadyOverlay(
                     shape = RoundedCornerShape(10.dp),
                     modifier = Modifier
                         .fillMaxWidth()
+                        .tvTextFieldFocusNavigation()
                         .testTag("custom_target_input"),
                 )
             } else {
@@ -438,6 +455,7 @@ fun ReadyOverlay(
                                     color = if (active) GoldRank else HudBorderCyan.copy(alpha = 0.45f),
                                     shape = RoundedCornerShape(10.dp),
                                 )
+                                .tvFocusHighlight(RoundedCornerShape(10.dp))
                                 .clickable { onToggleSingleSpeedUp(isSpeedUp) }
                                 .testTag(if (isSpeedUp) "single_speed_on" else "single_speed_off"),
                             contentAlignment = Alignment.Center,
@@ -478,6 +496,7 @@ fun ReadyOverlay(
                                         color = if (active) GoldRank else HudBorderCyan.copy(alpha = 0.45f),
                                         shape = RoundedCornerShape(10.dp),
                                     )
+                                    .tvFocusHighlight(RoundedCornerShape(10.dp))
                                     .clickable {
                                         customSpeedStepDraft = ""
                                         onSelectSingleSpeedStep(preset)
@@ -496,6 +515,7 @@ fun ReadyOverlay(
                         }
                     }
                     Spacer(modifier = Modifier.height(6.dp))
+                    val speedFocusManager = LocalFocusManager.current
                     OutlinedTextField(
                         value = customSpeedStepDraft,
                         onValueChange = { raw ->
@@ -509,7 +529,17 @@ fun ReadyOverlay(
                         },
                         label = { Text(stringResource(R.string.single_speed_custom_label), color = TextMutedBlue, fontSize = 11.sp) },
                         singleLine = true,
-                        keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number),
+                        keyboardOptions = KeyboardOptions(
+                            keyboardType = KeyboardType.Number,
+                            imeAction = ImeAction.Next,
+                        ),
+                        keyboardActions = KeyboardActions(
+                            onNext = {
+                                if (!speedFocusManager.moveFocus(FocusDirection.Down)) {
+                                    speedFocusManager.moveFocus(FocusDirection.Next)
+                                }
+                            },
+                        ),
                         colors = OutlinedTextFieldDefaults.colors(
                             focusedBorderColor = GoldRank,
                             unfocusedBorderColor = HudBorderCyan.copy(alpha = 0.5f),
@@ -520,6 +550,7 @@ fun ReadyOverlay(
                         shape = RoundedCornerShape(10.dp),
                         modifier = Modifier
                             .fillMaxWidth()
+                            .tvTextFieldFocusNavigation()
                             .testTag("custom_speed_step_input"),
                     )
                 }
@@ -711,6 +742,7 @@ fun ReadyOverlay(
                 modifier = Modifier.fillMaxWidth(),
             )
             Spacer(modifier = Modifier.height(4.dp))
+            val levelFocusManager = LocalFocusManager.current
             OutlinedTextField(
                 value = levelDraft,
                 onValueChange = { raw ->
@@ -734,7 +766,17 @@ fun ReadyOverlay(
                     )
                 },
                 singleLine = true,
-                keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number),
+                keyboardOptions = KeyboardOptions(
+                    keyboardType = KeyboardType.Number,
+                    imeAction = ImeAction.Next,
+                ),
+                keyboardActions = KeyboardActions(
+                    onNext = {
+                        if (!levelFocusManager.moveFocus(FocusDirection.Down)) {
+                            levelFocusManager.moveFocus(FocusDirection.Next)
+                        }
+                    },
+                ),
                 colors = OutlinedTextFieldDefaults.colors(
                     focusedBorderColor = HudBorderBright,
                     unfocusedBorderColor = HudBorderCyan.copy(alpha = 0.55f),
@@ -745,6 +787,7 @@ fun ReadyOverlay(
                 shape = RoundedCornerShape(10.dp),
                 modifier = Modifier
                     .fillMaxWidth()
+                    .tvTextFieldFocusNavigation()
                     .testTag("start_level_input"),
             )
             Spacer(modifier = Modifier.height(4.dp))
@@ -2285,6 +2328,7 @@ fun PlayerRosterEditorOverlay(
 
             Spacer(modifier = Modifier.height(10.dp))
 
+            val newPlayerFocusManager = LocalFocusManager.current
             OutlinedTextField(
                 value = newPlayerDraft,
                 onValueChange = { if (it.length <= 20) newPlayerDraft = it },
@@ -2299,6 +2343,10 @@ fun PlayerRosterEditorOverlay(
                     null
                 },
                 singleLine = true,
+                keyboardOptions = KeyboardOptions(imeAction = ImeAction.Done),
+                keyboardActions = KeyboardActions(
+                    onDone = { newPlayerFocusManager.clearFocus() },
+                ),
                 colors = OutlinedTextFieldDefaults.colors(
                     focusedBorderColor = HudBorderBright,
                     unfocusedBorderColor = HudBorderCyan.copy(alpha = 0.55f),
@@ -2310,6 +2358,7 @@ fun PlayerRosterEditorOverlay(
                 shape = RoundedCornerShape(10.dp),
                 modifier = Modifier
                     .fillMaxWidth()
+                    .tvTextFieldFocusNavigation()
                     .testTag("roster_new_player_input"),
             )
 
@@ -2441,10 +2490,15 @@ fun PlayerRosterEditorOverlay(
                             horizontalArrangement = Arrangement.spacedBy(6.dp),
                         ) {
                             if (isEditingThis) {
+                                val editPlayerFocusManager = LocalFocusManager.current
                                 OutlinedTextField(
                                     value = editDraft,
                                     onValueChange = { if (it.length <= 20) editDraft = it },
                                     singleLine = true,
+                                    keyboardOptions = KeyboardOptions(imeAction = ImeAction.Done),
+                                    keyboardActions = KeyboardActions(
+                                        onDone = { editPlayerFocusManager.clearFocus() },
+                                    ),
                                     colors = OutlinedTextFieldDefaults.colors(
                                         focusedBorderColor = GoldRank,
                                         unfocusedBorderColor = HudBorderCyan.copy(alpha = 0.6f),
@@ -2455,6 +2509,7 @@ fun PlayerRosterEditorOverlay(
                                     shape = RoundedCornerShape(8.dp),
                                     modifier = Modifier
                                         .weight(1f)
+                                        .tvTextFieldFocusNavigation()
                                         .testTag("roster_edit_input_$idx"),
                                 )
                                 Box(
