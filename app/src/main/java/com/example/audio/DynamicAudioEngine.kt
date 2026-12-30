@@ -140,6 +140,7 @@ class DynamicAudioEngine {
     }
 
     fun setMusicPlaying(active: Boolean) {
+        if (playingMusic == active) return
         playingMusic = active
         synchronized(mediaLock) {
             syncCustomPlayerStateLocked()
@@ -147,6 +148,7 @@ class DynamicAudioEngine {
     }
 
     fun setPreferences(musicOn: Boolean, sfxOn: Boolean) {
+        if (musicEnabled == musicOn && sfxEnabled == sfxOn) return
         musicEnabled = musicOn
         sfxEnabled = sfxOn
         synchronized(mediaLock) {
@@ -323,8 +325,9 @@ class DynamicAudioEngine {
     }
 
     fun updateGameState(level: Int, danger: Boolean) {
-        currentLevel = level.coerceIn(1, 99)
-        isDanger = danger
+        val clamped = level.coerceIn(1, 99)
+        if (currentLevel != clamped) currentLevel = clamped
+        if (isDanger != danger) isDanger = danger
     }
 
     fun playEvent(event: GameEvent) {

@@ -23,7 +23,6 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
-import androidx.compose.ui.draw.shadow
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.Brush
@@ -79,7 +78,6 @@ fun GameBoardCanvas(
         modifier = modifier
             .offset { IntOffset(shakePx.roundToInt(), 0) }
             .aspectRatio(BOARD_WIDTH.toFloat() / BOARD_HEIGHT.toFloat(), matchHeightConstraintsFirst = true)
-            .shadow(14.dp, shape, ambientColor = outerBorderColor, spotColor = outerBorderColor)
             .clip(shape)
             .background(
                 Brush.verticalGradient(listOf(BoardBgTop, BoardBgBottom)),
@@ -180,9 +178,10 @@ fun GameBoardCanvas(
                 }
 
                 // Locked jewel cells
-                val clearingSet = snapshot.clearingRows.toSet()
+                val hasClearing = snapshot.clearingRows.isNotEmpty()
+                val clearingSet = if (hasClearing) snapshot.clearingRows.toSet() else emptySet()
                 for (r in 0 until BOARD_HEIGHT) {
-                    val isClearing = r in clearingSet
+                    val isClearing = hasClearing && r in clearingSet
                     for (c in 0 until BOARD_WIDTH) {
                         val colorId = snapshot.board[r][c]
                         if (colorId != 0) {

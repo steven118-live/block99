@@ -387,16 +387,17 @@ class TetrisEngine(
         return true
     }
 
-    fun tick(deltaMs: Long) {
+    fun tick(deltaMs: Long): Boolean {
         val dt = deltaMs.coerceIn(0L, 100L)
         val dtSec = dt / 1000f
 
-        updateEffects(dtSec)
+        var changed = updateEffects(dtSec)
 
-        if (phase != GamePhase.PLAYING) return
+        if (phase != GamePhase.PLAYING) return changed
 
         if (clearingRows.isNotEmpty()) {
             clearTimerMs += dt
+            changed = true
             if (clearTimerMs >= clearDurationMs) {
                 finalizeLineClear()
                 clearTimerMs = 0L
@@ -405,14 +406,16 @@ class TetrisEngine(
                 }
                 onEvent(GameEvent.StateChanged)
             }
-            return
+            return changed
         }
 
-        val piece = activePiece ?: return
+        val piece = activePiece ?: return changed
         sparkleTimerMs += dt
-        if (sparkleTimerMs >= 85L) {
+        if (sparkleTimerMs >= 110L) {
             sparkleTimerMs = 0L
+            val before = particles.size
             spawnTrailSparkle(piece)
+            if (particles.size != before) changed = true
         }
 
         val dropInterval = LevelCurve.dropIntervalMs(level)
@@ -421,21 +424,25 @@ class TetrisEngine(
         while (dropAccumulatorMs >= dropInterval && clearingRows.isEmpty() && phase == GamePhase.PLAYING) {
             dropAccumulatorMs -= dropInterval
             val moved = tryMove(0, 1, isPlayerAction = false)
-            if (!moved) {
+            if (moved) {
+                changed = true
+            } else {
                 dropAccumulatorMs = 0L
                 break
             }
         }
 
-        val current = activePiece ?: return
+        val current = activePiece ?: return changed
         if (isGrounded(current)) {
             lockTimerMs += dt
             if (lockTimerMs >= LevelCurve.lockDelayMs(level)) {
                 lockCurrentPiece()
+                changed = true
             }
         } else {
             lockTimerMs = 0L
         }
+        return changed
     }
 
     fun snapshot(): GameSnapshot {
@@ -822,19 +829,33 @@ class TetrisEngine(
         return false
     }
 
-    private fun updateEffects(dtSec: Float) {
+    private fun updateEffects(dtSec: Float): Boolean {
+        var changed = false
         if (dropTrailAlpha > 0f) {
-            dropTrailAlpha = (dropTrailAlpha - dtSec * 0.5f).coerceAtLeast(0.42f)
+            val next = (dropTrailAlpha - dtSec * 0.5f).coerceAtLeast(0.42f)
+            if (next != dropTrailAlpha) {
+                dropTrailAlpha = next
+                changed = true
+            }
         }
         if (levelUpPulse > 0f) {
-            levelUpPulse = (levelUpPulse - dtSec * 1.15f).coerceAtLeast(0f)
+            val next = (levelUpPulse - dtSec * 1.15f).coerceAtLeast(0f)
+            if (next != levelUpPulse) {
+                levelUpPulse = next
+                changed = true
+            }
         }
         if (screenShake > 0f) {
-            screenShake = (screenShake - dtSec * 2.8f).coerceAtLeast(0f)
+            val next = (screenShake - dtSec * 2.8f).coerceAtLeast(0f)
+            if (next != screenShake) {
+                screenShake = next
+                changed = true
+            }
         }
 
         val pIter = particles.listIterator()
         while (pIter.hasNext()) {
+            changed = true
             val p = pIter.next()
             val nextLife = p.life - dtSec * (if (p.isSparkle) 1.7f else 2.2f)
             if (nextLife <= 0f) {
@@ -853,6 +874,7 @@ class TetrisEngine(
 
         val tIter = floatingTexts.listIterator()
         while (tIter.hasNext()) {
+            changed = true
             val ft = tIter.next()
             val nextLife = ft.life - dtSec * 0.95f
             if (nextLife <= 0f) {
@@ -866,6 +888,7 @@ class TetrisEngine(
                 )
             }
         }
+        return changed
     }
 
     private fun spawnTrailSparkle(piece: ActivePiece) {

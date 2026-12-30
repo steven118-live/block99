@@ -32,11 +32,17 @@ import androidx.compose.foundation.verticalScroll
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.DisposableEffect
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
 import androidx.compose.runtime.rememberUpdatedState
+import kotlinx.coroutines.Job
+import kotlinx.coroutines.delay
+import kotlinx.coroutines.isActive
+import kotlinx.coroutines.launch
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
@@ -211,18 +217,58 @@ private fun GameScreen(
     val latestPhase by rememberUpdatedState(snapshot.phase)
     val latestHasBlockingModal by rememberUpdatedState(hasBlockingModal)
     val latestKeyBindings by rememberUpdatedState(settings.keyBindings)
+    val keyRepeatScope = rememberCoroutineScope()
+    val activeRepeatJob = remember { mutableStateOf<Job?>(null) }
+    val activeRepeatKeyCode = remember { mutableStateOf<Int?>(null) }
+
+    LaunchedEffect(snapshot.phase, hasBlockingModal) {
+        if (snapshot.phase != GamePhase.PLAYING || hasBlockingModal) {
+            activeRepeatJob.value?.cancel()
+            activeRepeatJob.value = null
+            activeRepeatKeyCode.value = null
+        }
+    }
 
     // Register hardware key listener for Android TV remotes, D-pads, keyboards, and gamepads
     DisposableEffect(vm) {
+        val stopRepeat: (Int?) -> Unit = { releasedKeyCode ->
+            if (releasedKeyCode == null || activeRepeatKeyCode.value == releasedKeyCode) {
+                activeRepeatJob.value?.cancel()
+                activeRepeatJob.value = null
+                activeRepeatKeyCode.value = null
+            }
+        }
+        val startRepeat: (Int, GameAction) -> Unit = { keyCode, action ->
+            stopRepeat(null)
+            activeRepeatKeyCode.value = keyCode
+            activeRepeatJob.value = keyRepeatScope.launch {
+                // Responsive arcade DAS/ARR so holding TV remote D-pad glides smoothly
+                delay(145L)
+                val intervalMs = if (action == GameAction.SOFT_DROP) 42L else 52L
+                while (isActive && latestPhase == GamePhase.PLAYING && !latestHasBlockingModal) {
+                    when (action) {
+                        GameAction.MOVE_LEFT -> vm.moveLeft()
+                        GameAction.MOVE_RIGHT -> vm.moveRight()
+                        GameAction.SOFT_DROP -> vm.softDrop()
+                        else -> break
+                    }
+                    delay(intervalMs)
+                }
+            }
+        }
         val handler: (KeyEvent) -> Boolean = { event ->
-            if (event.action != KeyEvent.ACTION_DOWN) {
+            val modalOpen = latestHasBlockingModal
+            val phase = latestPhase
+            if (event.action == KeyEvent.ACTION_UP) {
+                stopRepeat(event.keyCode)
+                false
+            } else if (event.action != KeyEvent.ACTION_DOWN) {
                 false
             } else {
-                val modalOpen = latestHasBlockingModal
-                val phase = latestPhase
                 val action = latestKeyBindings.resolveAction(event.keyCode)
                 when {
                     !modalOpen && phase == GamePhase.PAUSED -> {
+                        stopRepeat(null)
                         if (action == GameAction.PAUSE && event.repeatCount == 0) {
                             vm.resumeGame()
                             true
@@ -232,15 +278,24 @@ private fun GameScreen(
                     }
                     !modalOpen && phase == GamePhase.PLAYING -> when (action) {
                         GameAction.MOVE_LEFT -> {
-                            vm.moveLeft()
+                            if (event.repeatCount == 0) {
+                                vm.moveLeft()
+                                startRepeat(event.keyCode, GameAction.MOVE_LEFT)
+                            }
                             true
                         }
                         GameAction.MOVE_RIGHT -> {
-                            vm.moveRight()
+                            if (event.repeatCount == 0) {
+                                vm.moveRight()
+                                startRepeat(event.keyCode, GameAction.MOVE_RIGHT)
+                            }
                             true
                         }
                         GameAction.SOFT_DROP -> {
-                            vm.softDrop()
+                            if (event.repeatCount == 0) {
+                                vm.softDrop()
+                                startRepeat(event.keyCode, GameAction.SOFT_DROP)
+                            }
                             true
                         }
                         GameAction.ROTATE -> {
@@ -248,14 +303,17 @@ private fun GameScreen(
                             true
                         }
                         GameAction.HARD_DROP -> {
+                            stopRepeat(null)
                             if (event.repeatCount == 0) vm.hardDrop()
                             true
                         }
                         GameAction.HOLD -> {
+                            stopRepeat(null)
                             if (event.repeatCount == 0) vm.hold()
                             true
                         }
                         GameAction.PAUSE -> {
+                            stopRepeat(null)
                             if (event.repeatCount == 0) vm.pauseGame()
                             true
                         }
@@ -266,7 +324,10 @@ private fun GameScreen(
             }
         }
         onRegisterKeyHandler(handler)
-        onDispose { onRegisterKeyHandler(null) }
+        onDispose {
+            stopRepeat(null)
+            onRegisterKeyHandler(null)
+        }
     }
 
     // Pressing the Android back button during active play pauses & saves

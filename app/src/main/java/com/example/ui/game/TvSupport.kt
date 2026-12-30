@@ -40,7 +40,7 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.composed
 import androidx.compose.ui.draw.clip
-import androidx.compose.ui.draw.drawWithContent
+import androidx.compose.ui.draw.drawWithCache
 import androidx.compose.ui.draw.scale
 import androidx.compose.ui.draw.shadow
 import androidx.compose.ui.zIndex
@@ -104,20 +104,16 @@ fun Modifier.tvFocusHighlight(
         .zIndex(if (isFocused) 2f else 0f)
         .onFocusChanged { isFocused = it.isFocused || it.hasFocus }
         .scale(if (isFocused) 1.035f else 1f)
-        .drawWithContent {
-            drawContent()
-            if (isFocused) {
-                val outline = shape.createOutline(size, layoutDirection, this)
-                drawOutline(
-                    outline = outline,
-                    color = focusColor.copy(alpha = 0.16f),
-                    style = Fill,
-                )
-                drawOutline(
-                    outline = outline,
-                    color = focusColor,
-                    style = Stroke(width = 3.dp.toPx()),
-                )
+        .drawWithCache {
+            val outline = shape.createOutline(size, layoutDirection, this)
+            val fillTint = focusColor.copy(alpha = 0.16f)
+            val borderStroke = Stroke(width = 3.dp.toPx())
+            onDrawWithContent {
+                drawContent()
+                if (isFocused) {
+                    drawOutline(outline = outline, color = fillTint, style = Fill)
+                    drawOutline(outline = outline, color = focusColor, style = borderStroke)
+                }
             }
         }
 }

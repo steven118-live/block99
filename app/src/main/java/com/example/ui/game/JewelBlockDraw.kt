@@ -4,20 +4,117 @@ import androidx.compose.ui.geometry.CornerRadius
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.Brush
+import androidx.compose.ui.graphics.Canvas
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.ImageBitmap
 import androidx.compose.ui.graphics.Path
+import androidx.compose.ui.graphics.drawscope.CanvasDrawScope
 import androidx.compose.ui.graphics.drawscope.DrawScope
 import androidx.compose.ui.graphics.drawscope.Stroke
+import androidx.compose.ui.unit.Density
+import androidx.compose.ui.unit.IntOffset
+import androidx.compose.ui.unit.IntSize
+import androidx.compose.ui.unit.LayoutDirection
 import com.example.ui.theme.GhostFill
 import com.example.ui.theme.GhostStroke
 import com.example.ui.theme.JewelPalette
 import com.example.ui.theme.SparkleGold
 import com.example.ui.theme.TrailMagenta
 import com.example.ui.theme.TrailPurple
+import kotlin.math.roundToInt
+
+private data class JewelTileKey(
+    val palette: JewelPalette,
+    val cellPx: Int,
+    val glow: Boolean,
+)
+
+private val jewelTileCache = HashMap<JewelTileKey, ImageBitmap>(32)
+private val ghostTileCache = HashMap<Int, ImageBitmap>(8)
+private val sharedTileDrawScope = CanvasDrawScope()
+private val tileUnitDensity = Density(1f, 1f)
+private const val TILE_PAD_PX = 3
+private const val MAX_CACHE_ENTRIES = 64
+
+private fun getOrRenderJewelTile(
+    palette: JewelPalette,
+    cellPx: Int,
+    drawBorderGlow: Boolean,
+): ImageBitmap {
+    val key = JewelTileKey(palette, cellPx, drawBorderGlow)
+    jewelTileCache[key]?.let { return it }
+    if (jewelTileCache.size >= MAX_CACHE_ENTRIES) {
+        jewelTileCache.clear()
+    }
+
+    val totalPx = cellPx + TILE_PAD_PX * 2
+    val bitmap = ImageBitmap(totalPx, totalPx)
+    val canvas = Canvas(bitmap)
+    sharedTileDrawScope.draw(
+        density = tileUnitDensity,
+        layoutDirection = LayoutDirection.Ltr,
+        canvas = canvas,
+        size = Size(totalPx.toFloat(), totalPx.toFloat()),
+    ) {
+        drawJewelCellUncached(
+            topLeft = Offset(TILE_PAD_PX.toFloat(), TILE_PAD_PX.toFloat()),
+            cellSize = cellPx.toFloat(),
+            palette = palette,
+            alpha = 1f,
+            drawBorderGlow = drawBorderGlow,
+        )
+    }
+    jewelTileCache[key] = bitmap
+    return bitmap
+}
+
+private fun getOrRenderGhostTile(cellPx: Int): ImageBitmap {
+    ghostTileCache[cellPx]?.let { return it }
+    if (ghostTileCache.size >= 16) {
+        ghostTileCache.clear()
+    }
+
+    val bitmap = ImageBitmap(cellPx, cellPx)
+    val canvas = Canvas(bitmap)
+    sharedTileDrawScope.draw(
+        density = tileUnitDensity,
+        layoutDirection = LayoutDirection.Ltr,
+        canvas = canvas,
+        size = Size(cellPx.toFloat(), cellPx.toFloat()),
+    ) {
+        val gap = (cellPx * 0.08f).coerceAtLeast(1.5f)
+        val x = gap
+        val y = gap
+        val s = (cellPx - gap * 2f).coerceAtLeast(2f)
+        val inset = s * 0.22f
+
+        drawRoundRect(
+            color = GhostFill,
+            topLeft = Offset(x, y),
+            size = Size(s, s),
+            cornerRadius = CornerRadius(3f, 3f),
+        )
+        drawRoundRect(
+            color = GhostStroke.copy(alpha = 0.85f),
+            topLeft = Offset(x, y),
+            size = Size(s, s),
+            cornerRadius = CornerRadius(3f, 3f),
+            style = Stroke(width = 1.6f),
+        )
+        drawRect(
+            color = GhostStroke.copy(alpha = 0.52f),
+            topLeft = Offset(x + inset, y + inset),
+            size = Size(s - inset * 2f, s - inset * 2f),
+            style = Stroke(width = 1.1f),
+        )
+    }
+    ghostTileCache[cellPx] = bitmap
+    return bitmap
+}
 
 /**
- * Draws a crisp 3D beveled jewel tetromino cell closely matching the attached reference image:
- * bright top highlight, sunlit left facet, deeper right facet, dark bottom bevel, and glossy center face.
+ * Draws a crisp 3D beveled jewel tetromino cell via a cached [ImageBitmap] tile so rendering
+ * an entire 10x20 playfield does zero Path/Brush allocations per frame.
  */
 fun DrawScope.drawJewelCell(
     topLeft: Offset,
@@ -25,6 +122,27 @@ fun DrawScope.drawJewelCell(
     palette: JewelPalette,
     alpha: Float = 1f,
     drawBorderGlow: Boolean = false,
+) {
+    val cellPx = cellSize.roundToInt().coerceIn(4, 160)
+    val tile = getOrRenderJewelTile(palette, cellPx, drawBorderGlow)
+    val dstSizePx = cellPx + TILE_PAD_PX * 2
+    drawImage(
+        image = tile,
+        dstOffset = IntOffset(
+            x = (topLeft.x - TILE_PAD_PX).roundToInt(),
+            y = (topLeft.y - TILE_PAD_PX).roundToInt(),
+        ),
+        dstSize = IntSize(dstSizePx, dstSizePx),
+        alpha = alpha.coerceIn(0f, 1f),
+    )
+}
+
+private fun DrawScope.drawJewelCellUncached(
+    topLeft: Offset,
+    cellSize: Float,
+    palette: JewelPalette,
+    alpha: Float,
+    drawBorderGlow: Boolean,
 ) {
     val gap = (cellSize * 0.045f).coerceAtLeast(1f)
     val x = topLeft.x + gap
@@ -122,38 +240,20 @@ fun DrawScope.drawJewelCell(
 }
 
 /**
- * Draws the hollow glowing cyan-blue ghost landing indicator matching the bottom center of the screenshot.
+ * Draws the hollow glowing cyan-blue ghost landing indicator using a cached bitmap tile.
  */
 fun DrawScope.drawGhostCell(topLeft: Offset, cellSize: Float) {
-    val gap = (cellSize * 0.08f).coerceAtLeast(1.5f)
-    val x = topLeft.x + gap
-    val y = topLeft.y + gap
-    val s = (cellSize - gap * 2f).coerceAtLeast(2f)
-    val inset = s * 0.22f
-
-    drawRoundRect(
-        color = GhostFill,
-        topLeft = Offset(x, y),
-        size = Size(s, s),
-        cornerRadius = CornerRadius(3f, 3f),
-    )
-    drawRoundRect(
-        color = GhostStroke.copy(alpha = 0.85f),
-        topLeft = Offset(x, y),
-        size = Size(s, s),
-        cornerRadius = CornerRadius(3f, 3f),
-        style = Stroke(width = 1.6f),
-    )
-    drawRect(
-        color = GhostStroke.copy(alpha = 0.52f),
-        topLeft = Offset(x + inset, y + inset),
-        size = Size(s - inset * 2f, s - inset * 2f),
-        style = Stroke(width = 1.1f),
+    val cellPx = cellSize.roundToInt().coerceIn(4, 160)
+    val tile = getOrRenderGhostTile(cellPx)
+    drawImage(
+        image = tile,
+        dstOffset = IntOffset(topLeft.x.roundToInt(), topLeft.y.roundToInt()),
+        dstSize = IntSize(cellPx, cellPx),
     )
 }
 
 /**
- * Draws the glowing magenta-purple vertical speed trail above the falling piece just like the screenshot.
+ * Draws the glowing magenta-purple vertical speed trail above the falling piece.
  */
 fun DrawScope.drawActiveTrail(
     minCol: Int,
@@ -183,22 +283,13 @@ fun DrawScope.drawActiveTrail(
         size = Size(trailRight - trailLeft, trailHeight),
     )
 
-    // Subtle crisp star sparkles inside the trail
+    // Subtle crisp star sparkles inside the trail without per-frame list allocations
     val width = trailRight - trailLeft
-    val stars = listOf(
-        Offset(trailLeft + width * 0.25f, trailBottom - trailHeight * 0.38f),
-        Offset(trailLeft + width * 0.68f, trailBottom - trailHeight * 0.18f),
-        Offset(trailLeft + width * 0.45f, trailBottom - trailHeight * 0.65f),
-        Offset(trailLeft + width * 0.80f, trailBottom - trailHeight * 0.52f),
-        Offset(trailLeft + width * 0.18f, trailBottom - trailHeight * 0.78f),
-    )
-    stars.forEachIndexed { idx, pos ->
-        val r = if (idx == 1) 4.2f else 2.6f
-        val starColor = if (idx % 2 == 0) Color.White else SparkleGold
-        drawCircle(
-            color = starColor.copy(alpha = 0.65f * trailAlpha),
-            radius = r,
-            center = pos,
-        )
-    }
+    val whiteStar = Color.White.copy(alpha = 0.65f * trailAlpha)
+    val goldStar = SparkleGold.copy(alpha = 0.65f * trailAlpha)
+    drawCircle(whiteStar, 2.6f, Offset(trailLeft + width * 0.25f, trailBottom - trailHeight * 0.38f))
+    drawCircle(goldStar, 4.2f, Offset(trailLeft + width * 0.68f, trailBottom - trailHeight * 0.18f))
+    drawCircle(whiteStar, 2.6f, Offset(trailLeft + width * 0.45f, trailBottom - trailHeight * 0.65f))
+    drawCircle(goldStar, 2.6f, Offset(trailLeft + width * 0.80f, trailBottom - trailHeight * 0.52f))
+    drawCircle(whiteStar, 2.6f, Offset(trailLeft + width * 0.18f, trailBottom - trailHeight * 0.78f))
 }

@@ -903,13 +903,15 @@ class GameViewModel(
         gameLoopJob = viewModelScope.launch {
             var lastNs = System.nanoTime()
             while (isActive) {
-                delay(16L)
+                val isPlaying = _snapshot.value.phase == GamePhase.PLAYING
+                delay(if (isPlaying) 16L else 80L)
                 val nowNs = System.nanoTime()
-                val deltaMs = ((nowNs - lastNs) / 1_000_000L).coerceIn(1L, 64L)
+                val deltaMs = ((nowNs - lastNs) / 1_000_000L).coerceIn(1L, 100L)
                 lastNs = nowNs
 
-                engine.tick(deltaMs)
-                pushSnapshotAndAudio()
+                if (engine.tick(deltaMs)) {
+                    pushSnapshotAndAudio()
+                }
             }
         }
     }
