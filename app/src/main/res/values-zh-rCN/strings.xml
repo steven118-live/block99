@@ -258,4 +258,24 @@
     <string name="playlist_shuffle_on">播放模式：随机播放 (Shuffle)</string>
     <string name="playlist_repeat_badge_shuffle">随机</string>
     <string name="playlist_current_shuffle">当前曲目 • 随机播放中</string>
+
+    <!-- Audio Enhancements (1-7) -->
+    <string name="tv_mp3_filter_all">全部 (%1$d)</string>
+    <string name="tv_mp3_filter_local">本机 (%1$d)</string>
+    <string name="tv_mp3_filter_usb">USB (%1$d)</string>
+    <string name="tv_mp3_search_hint">搜索歌名或文件夹…</string>
+    <string name="tv_mp3_filter_empty">未找到匹配的音频文件。</string>
+    <string name="tv_mp3_already_added_badge">已在列表</string>
+    <string name="notice_added_with_duplicates">已添加 %1$d 首（跳过 %2$d 首重复曲目）。</string>
+    <string name="notice_all_duplicates">所选的 %1$d 首曲目均已在播放列表中。</string>
+    <string name="notice_cleaned_unavailable">已清除 %1$d 首失效曲目。</string>
+    <string name="playlist_clean_unavailable">一键清除失效曲目 (%1$d)</string>
+    <string name="playlist_track_unavailable_badge">失效</string>
+    <string name="music_unavailable_warning">%1$d 首曲目无法读取（USB 已拔除或已删除）</string>
+    <string name="music_volume_label">音乐音量</string>
+    <string name="sfx_volume_label">音效音量</string>
+    <string name="cd_prev_track">上一首</string>
+    <string name="cd_next_track">下一首</string>
+    <string name="cd_volume_down">降低%1$s</string>
+    <string name="cd_volume_up">提高%1$s</string>
 </resources>

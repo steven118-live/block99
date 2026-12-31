@@ -1,11 +1,16 @@
 package com.example
 
+import android.content.BroadcastReceiver
+import android.content.Context
 import android.content.ContextWrapper
+import android.content.Intent
+import android.content.IntentFilter
 import android.content.res.AssetManager
 import android.content.res.Configuration
 import android.content.res.Resources
 import android.os.Bundle
 import android.view.KeyEvent
+import androidx.core.content.ContextCompat
 import androidx.activity.ComponentActivity
 import androidx.activity.SystemBarStyle
 import androidx.activity.compose.BackHandler
@@ -183,7 +188,9 @@ private fun GameScreen(
     val saveStatus by vm.saveStatus.collectAsStateWithLifecycle()
     val customMusicNotice by vm.customMusicNotice.collectAsStateWithLifecycle()
     val playlist by vm.playlist.collectAsStateWithLifecycle()
+    val unavailableTrackIds by vm.unavailableTrackIds.collectAsStateWithLifecycle()
     val currentTrackIndex by vm.currentTrackIndex.collectAsStateWithLifecycle()
+    val currentTrackName = playlist.getOrNull(currentTrackIndex)?.displayName.orEmpty()
     val showPlaylistEditor by vm.showPlaylistEditor.collectAsStateWithLifecycle()
     val showPlayerRosterEditor by vm.showPlayerRosterEditor.collectAsStateWithLifecycle()
     val showKeyBindingsEditor by vm.showKeyBindingsEditor.collectAsStateWithLifecycle()
@@ -210,6 +217,30 @@ private fun GameScreen(
         }
         lifecycleOwner.lifecycle.addObserver(observer)
         onDispose { lifecycleOwner.lifecycle.removeObserver(observer) }
+    }
+
+    // Monitor USB drive mount / unmount across TV and phone so playlist availability stays current
+    DisposableEffect(baseContext, vm) {
+        val receiver = object : BroadcastReceiver() {
+            override fun onReceive(ctx: Context?, intent: Intent?) {
+                vm.refreshPlaylistAvailability()
+            }
+        }
+        val filter = IntentFilter().apply {
+            addAction(Intent.ACTION_MEDIA_MOUNTED)
+            addAction(Intent.ACTION_MEDIA_UNMOUNTED)
+            addAction(Intent.ACTION_MEDIA_REMOVED)
+            addAction(Intent.ACTION_MEDIA_EJECT)
+            addAction(Intent.ACTION_MEDIA_BAD_REMOVAL)
+            addAction(Intent.ACTION_MEDIA_SCANNER_FINISHED)
+            addDataScheme("file")
+        }
+        runCatching {
+            ContextCompat.registerReceiver(baseContext, receiver, filter, ContextCompat.RECEIVER_NOT_EXPORTED)
+        }
+        onDispose {
+            runCatching { baseContext.unregisterReceiver(receiver) }
+        }
     }
 
     val hasBlockingModal = showLeaderboard || showPlaylistEditor || showPlayerRosterEditor || showKeyBindingsEditor || showTvMp3Browser
@@ -265,8 +296,38 @@ private fun GameScreen(
             } else if (event.action != KeyEvent.ACTION_DOWN) {
                 false
             } else {
-                val action = latestKeyBindings.resolveAction(event.keyCode)
-                when {
+                // Hardware media keys (TV remotes / headsets) work cleanly during gameplay or pause
+                val mediaHandled = if (event.repeatCount == 0 && !modalOpen) {
+                    when (event.keyCode) {
+                        KeyEvent.KEYCODE_MEDIA_NEXT -> {
+                            vm.nextPlaylistTrack()
+                            true
+                        }
+                        KeyEvent.KEYCODE_MEDIA_PREVIOUS -> {
+                            vm.prevPlaylistTrack()
+                            true
+                        }
+                        KeyEvent.KEYCODE_MEDIA_PLAY_PAUSE -> {
+                            if (phase == GamePhase.PLAYING) {
+                                vm.pauseGame()
+                                true
+                            } else if (phase == GamePhase.PAUSED) {
+                                vm.resumeGame()
+                                true
+                            } else {
+                                false
+                            }
+                        }
+                        else -> false
+                    }
+                } else {
+                    false
+                }
+                if (mediaHandled) {
+                    true
+                } else {
+                    val action = latestKeyBindings.resolveAction(event.keyCode)
+                    when {
                     !modalOpen && phase == GamePhase.PAUSED -> {
                         stopRepeat(null)
                         if (action == GameAction.PAUSE && event.repeatCount == 0) {
@@ -320,6 +381,7 @@ private fun GameScreen(
                         null -> false
                     }
                     else -> false
+                    }
                 }
             }
         }
@@ -605,16 +667,26 @@ private fun GameScreen(
                     onRegisterKeyCapture = onRegisterKeyCapture,
                     onDismiss = vm::closeKeyBindingsEditor,
                 )
-                showTvMp3Browser -> TvMp3BrowserOverlay(
-                    currentTrackCount = playlist.size,
-                    onAddSelected = { entries ->
-                        showTvMp3Browser = false
-                        if (entries.isNotEmpty()) {
-                            vm.addPlaylistTracks(entries)
-                        }
-                    },
-                    onDismiss = { showTvMp3Browser = false },
-                )
+                showTvMp3Browser -> {
+                    val existingUris = remember(playlist) {
+                        playlist.mapNotNull { it.sourceUri.trim().lowercase(Locale.ROOT).takeIf(String::isNotEmpty) }.toSet()
+                    }
+                    val existingNames = remember(playlist) {
+                        playlist.map { it.displayName.trim().lowercase(Locale.ROOT) }.toSet()
+                    }
+                    TvMp3BrowserOverlay(
+                        currentTrackCount = playlist.size,
+                        existingTrackUris = existingUris,
+                        existingTrackNames = existingNames,
+                        onAddSelected = { entries ->
+                            showTvMp3Browser = false
+                            if (entries.isNotEmpty()) {
+                                vm.addPlaylistTracks(entries)
+                            }
+                        },
+                        onDismiss = { showTvMp3Browser = false },
+                    )
+                }
                 showPlayerRosterEditor -> PlayerRosterEditorOverlay(
                     currentPlayerName = settings.playerName,
                     roster = settings.playerRoster,
@@ -629,6 +701,7 @@ private fun GameScreen(
                 )
                 showPlaylistEditor -> PlaylistEditorOverlay(
                     tracks = playlist,
+                    unavailableTrackIds = unavailableTrackIds,
                     currentTrackIndex = currentTrackIndex,
                     useCustomPlaylist = settings.useCustomPlaylist,
                     repeatSingleTrack = settings.repeatSingleTrack,
@@ -640,6 +713,7 @@ private fun GameScreen(
                     onMoveTrackUp = vm::movePlaylistTrackUp,
                     onMoveTrackDown = vm::movePlaylistTrackDown,
                     onRemoveTrack = vm::removePlaylistTrack,
+                    onCleanUnavailable = vm::removeUnavailableTracks,
                     onResetPlaylist = vm::clearPlaylist,
                     onDismiss = vm::closePlaylistEditor,
                 )
@@ -665,6 +739,14 @@ private fun GameScreen(
                     useCustomPlaylist = settings.useCustomPlaylist,
                     playlistCount = playlist.size,
                     currentTrackIndex = currentTrackIndex,
+                    currentTrackName = currentTrackName,
+                    unavailableCount = unavailableTrackIds.size,
+                    musicVolume = settings.musicVolume,
+                    sfxVolume = settings.sfxVolume,
+                    onAdjustMusicVolume = vm::adjustMusicVolume,
+                    onAdjustSfxVolume = vm::adjustSfxVolume,
+                    onPrevTrack = vm::prevPlaylistTrack,
+                    onNextTrack = vm::nextPlaylistTrack,
                     customMusicNotice = customMusicNotice,
                     selectedLanguageTag = settings.appLanguageTag,
                     onPlayerNameChange = vm::updatePlayerName,
@@ -705,6 +787,14 @@ private fun GameScreen(
                     useCustomPlaylist = settings.useCustomPlaylist,
                     playlistCount = playlist.size,
                     currentTrackIndex = currentTrackIndex,
+                    currentTrackName = currentTrackName,
+                    unavailableCount = unavailableTrackIds.size,
+                    musicVolume = settings.musicVolume,
+                    sfxVolume = settings.sfxVolume,
+                    onAdjustMusicVolume = vm::adjustMusicVolume,
+                    onAdjustSfxVolume = vm::adjustSfxVolume,
+                    onPrevTrack = vm::prevPlaylistTrack,
+                    onNextTrack = vm::nextPlaylistTrack,
                     customMusicNotice = customMusicNotice,
                     onResume = vm::resumeGame,
                     onRestart = vm::startNewGame,

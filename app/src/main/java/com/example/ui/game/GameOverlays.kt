@@ -38,6 +38,7 @@ import androidx.compose.material.icons.filled.BookmarkAdded
 import androidx.compose.material.icons.filled.Check
 import androidx.compose.material.icons.filled.Close
 import androidx.compose.material.icons.filled.DeleteOutline
+import androidx.compose.material.icons.filled.DeleteSweep
 import androidx.compose.material.icons.filled.Edit
 import androidx.compose.material.icons.filled.EmojiEvents
 import androidx.compose.material.icons.filled.Gamepad
@@ -58,9 +59,12 @@ import androidx.compose.material.icons.filled.RepeatOne
 import androidx.compose.material.icons.filled.RestartAlt
 import androidx.compose.material.icons.filled.Restore
 import androidx.compose.material.icons.filled.Shuffle
+import androidx.compose.material.icons.filled.SkipNext
+import androidx.compose.material.icons.filled.SkipPrevious
 import androidx.compose.material.icons.filled.Star
 import androidx.compose.material.icons.filled.VolumeOff
 import androidx.compose.material.icons.filled.VolumeUp
+import androidx.compose.material.icons.filled.WarningAmber
 import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.CircularProgressIndicator
@@ -89,9 +93,15 @@ import androidx.compose.ui.focus.FocusRequester
 import androidx.compose.ui.focus.focusRequester
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.input.key.Key
+import androidx.compose.ui.input.key.KeyEventType
+import androidx.compose.ui.input.key.key
+import androidx.compose.ui.input.key.onPreviewKeyEvent
+import androidx.compose.ui.input.key.type
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalFocusManager
 import androidx.compose.ui.platform.testTag
+import kotlin.math.roundToInt
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.ImeAction
@@ -176,6 +186,14 @@ fun ReadyOverlay(
     onEditKeyBindings: () -> Unit = {},
     repeatSingleTrack: Boolean = false,
     playlistPlayMode: PlaylistPlayMode = if (repeatSingleTrack) PlaylistPlayMode.REPEAT_ONE else PlaylistPlayMode.ORDER,
+    currentTrackName: String = "",
+    unavailableCount: Int = 0,
+    musicVolume: Float = 0.85f,
+    sfxVolume: Float = 0.85f,
+    onAdjustMusicVolume: (Float) -> Unit = {},
+    onAdjustSfxVolume: (Float) -> Unit = {},
+    onPrevTrack: () -> Unit = {},
+    onNextTrack: () -> Unit = {},
 ) {
     var customTargetDraft by remember {
         mutableStateOf(
@@ -775,11 +793,35 @@ fun ReadyOverlay(
                 useCustomPlaylist = useCustomPlaylist,
                 playlistCount = playlistCount,
                 currentTrackIndex = currentTrackIndex,
+                currentTrackName = currentTrackName,
+                unavailableCount = unavailableCount,
                 notice = customMusicNotice,
                 onToggleUsePlaylist = onToggleUseCustomPlaylist,
                 onEditPlaylist = onEditPlaylist,
+                onPrevTrack = onPrevTrack,
+                onNextTrack = onNextTrack,
                 repeatSingleTrack = repeatSingleTrack,
                 playlistPlayMode = playlistPlayMode,
+            )
+
+            Spacer(modifier = Modifier.height(8.dp))
+
+            VolumeStepperRow(
+                icon = Icons.Filled.MusicNote,
+                label = stringResource(R.string.music_volume_label),
+                volume = musicVolume,
+                accentColor = TextCyanLabel,
+                onAdjust = onAdjustMusicVolume,
+                testTagPrefix = "ready_music_volume",
+            )
+            Spacer(modifier = Modifier.height(6.dp))
+            VolumeStepperRow(
+                icon = Icons.Filled.VolumeUp,
+                label = stringResource(R.string.sfx_volume_label),
+                volume = sfxVolume,
+                accentColor = SuccessGreen,
+                onAdjust = onAdjustSfxVolume,
+                testTagPrefix = "ready_sfx_volume",
             )
 
             Spacer(modifier = Modifier.height(10.dp))
@@ -1199,6 +1241,14 @@ fun PauseOverlay(
     onEditKeyBindings: () -> Unit = {},
     repeatSingleTrack: Boolean = false,
     playlistPlayMode: PlaylistPlayMode = if (repeatSingleTrack) PlaylistPlayMode.REPEAT_ONE else PlaylistPlayMode.ORDER,
+    currentTrackName: String = "",
+    unavailableCount: Int = 0,
+    musicVolume: Float = 0.85f,
+    sfxVolume: Float = 0.85f,
+    onAdjustMusicVolume: (Float) -> Unit = {},
+    onAdjustSfxVolume: (Float) -> Unit = {},
+    onPrevTrack: () -> Unit = {},
+    onNextTrack: () -> Unit = {},
 ) {
     BackHandler(onBack = onResume)
     val pauseContext = LocalContext.current
@@ -1295,13 +1345,35 @@ fun PauseOverlay(
                 )
             }
             Spacer(modifier = Modifier.height(8.dp))
+            VolumeStepperRow(
+                icon = Icons.Filled.MusicNote,
+                label = stringResource(R.string.music_volume_label),
+                volume = musicVolume,
+                accentColor = TextCyanLabel,
+                onAdjust = onAdjustMusicVolume,
+                testTagPrefix = "pause_music_volume",
+            )
+            Spacer(modifier = Modifier.height(6.dp))
+            VolumeStepperRow(
+                icon = Icons.Filled.VolumeUp,
+                label = stringResource(R.string.sfx_volume_label),
+                volume = sfxVolume,
+                accentColor = SuccessGreen,
+                onAdjust = onAdjustSfxVolume,
+                testTagPrefix = "pause_sfx_volume",
+            )
+            Spacer(modifier = Modifier.height(8.dp))
             CustomMusicCard(
                 useCustomPlaylist = useCustomPlaylist,
                 playlistCount = playlistCount,
                 currentTrackIndex = currentTrackIndex,
+                currentTrackName = currentTrackName,
+                unavailableCount = unavailableCount,
                 notice = customMusicNotice,
                 onToggleUsePlaylist = onToggleUseCustomPlaylist,
                 onEditPlaylist = onEditPlaylist,
+                onPrevTrack = onPrevTrack,
+                onNextTrack = onNextTrack,
                 repeatSingleTrack = repeatSingleTrack,
                 playlistPlayMode = playlistPlayMode,
             )
@@ -1786,6 +1858,127 @@ private fun StatChip(label: String, value: String, color: Color) {
 }
 
 @Composable
+private fun VolumeStepperRow(
+    icon: androidx.compose.ui.graphics.vector.ImageVector,
+    label: String,
+    volume: Float,
+    accentColor: Color,
+    onAdjust: (Float) -> Unit,
+    testTagPrefix: String,
+) {
+    val clamped = volume.coerceIn(0f, 1f)
+    val percent = (clamped * 100f).roundToInt()
+    Row(
+        modifier = Modifier
+            .fillMaxWidth()
+            .height(48.dp)
+            .tvFocusHighlight(RoundedCornerShape(10.dp))
+            .clip(RoundedCornerShape(10.dp))
+            .background(Color(0xFF0A1D47))
+            .border(1.dp, HudBorderCyan.copy(alpha = 0.45f), RoundedCornerShape(10.dp))
+            .onPreviewKeyEvent { keyEvent ->
+                if (keyEvent.type != KeyEventType.KeyDown) {
+                    false
+                } else {
+                    when (keyEvent.key) {
+                        Key.DirectionLeft -> {
+                            onAdjust(-0.05f)
+                            true
+                        }
+                        Key.DirectionRight -> {
+                            onAdjust(0.05f)
+                            true
+                        }
+                        else -> false
+                    }
+                }
+            }
+            .padding(horizontal = 10.dp)
+            .testTag("${testTagPrefix}_row"),
+        verticalAlignment = Alignment.CenterVertically,
+        horizontalArrangement = Arrangement.spacedBy(8.dp),
+    ) {
+        Icon(
+            imageVector = icon,
+            contentDescription = null,
+            tint = if (percent > 0) accentColor else TextMutedBlue,
+            modifier = Modifier.size(18.dp),
+        )
+        Text(
+            text = label,
+            color = TextWhiteDigit,
+            fontSize = 11.sp,
+            fontWeight = FontWeight.SemiBold,
+            maxLines = 1,
+            overflow = TextOverflow.Ellipsis,
+            modifier = Modifier.widthIn(min = 56.dp, max = 96.dp),
+        )
+        Box(
+            modifier = Modifier
+                .weight(1f)
+                .height(6.dp)
+                .clip(RoundedCornerShape(3.dp))
+                .background(Color(0xFF132A5C)),
+        ) {
+            Box(
+                modifier = Modifier
+                    .fillMaxWidth(clamped)
+                    .height(6.dp)
+                    .clip(RoundedCornerShape(3.dp))
+                    .background(accentColor),
+            )
+        }
+        Text(
+            text = "$percent%",
+            color = accentColor,
+            fontFamily = JetBrainsMonoFontFamily,
+            fontWeight = FontWeight.Bold,
+            fontSize = 11.sp,
+            textAlign = TextAlign.End,
+            modifier = Modifier.widthIn(min = 34.dp),
+        )
+        Box(
+            modifier = Modifier
+                .minimumInteractiveComponentSize()
+                .size(28.dp)
+                .tvFocusHighlight(CircleShape)
+                .clip(CircleShape)
+                .background(Color(0xFF132A5C))
+                .border(1.dp, HudBorderCyan.copy(alpha = 0.45f), CircleShape)
+                .clickable(enabled = percent > 0) { onAdjust(-0.05f) }
+                .testTag("${testTagPrefix}_down"),
+            contentAlignment = Alignment.Center,
+        ) {
+            Icon(
+                imageVector = Icons.Filled.Remove,
+                contentDescription = stringResource(R.string.cd_volume_down, label),
+                tint = if (percent > 0) TextCyanLabel else TextMutedBlue.copy(alpha = 0.35f),
+                modifier = Modifier.size(16.dp),
+            )
+        }
+        Box(
+            modifier = Modifier
+                .minimumInteractiveComponentSize()
+                .size(28.dp)
+                .tvFocusHighlight(CircleShape)
+                .clip(CircleShape)
+                .background(Color(0xFF132A5C))
+                .border(1.dp, HudBorderCyan.copy(alpha = 0.45f), CircleShape)
+                .clickable(enabled = percent < 100) { onAdjust(0.05f) }
+                .testTag("${testTagPrefix}_up"),
+            contentAlignment = Alignment.Center,
+        ) {
+            Icon(
+                imageVector = Icons.Filled.Add,
+                contentDescription = stringResource(R.string.cd_volume_up, label),
+                tint = if (percent < 100) TextCyanLabel else TextMutedBlue.copy(alpha = 0.35f),
+                modifier = Modifier.size(16.dp),
+            )
+        }
+    }
+}
+
+@Composable
 private fun CustomMusicCard(
     useCustomPlaylist: Boolean,
     playlistCount: Int,
@@ -1795,6 +1988,10 @@ private fun CustomMusicCard(
     onEditPlaylist: () -> Unit,
     repeatSingleTrack: Boolean = false,
     playlistPlayMode: PlaylistPlayMode = if (repeatSingleTrack) PlaylistPlayMode.REPEAT_ONE else PlaylistPlayMode.ORDER,
+    currentTrackName: String = "",
+    unavailableCount: Int = 0,
+    onPrevTrack: () -> Unit = {},
+    onNextTrack: () -> Unit = {},
 ) {
     val activePlaylist = useCustomPlaylist && playlistCount > 0
     Column(
@@ -1881,6 +2078,89 @@ private fun CustomMusicCard(
                 modifier = Modifier.testTag("music_source_switch"),
             )
         }
+        if (activePlaylist) {
+            Row(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .clip(RoundedCornerShape(8.dp))
+                    .background(Color(0xFF0A1D47))
+                    .border(1.dp, HudBorderCyan.copy(alpha = 0.35f), RoundedCornerShape(8.dp))
+                    .padding(horizontal = 6.dp, vertical = 2.dp),
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.spacedBy(4.dp),
+            ) {
+                Icon(
+                    imageVector = Icons.Filled.MusicNote,
+                    contentDescription = null,
+                    tint = GoldRank,
+                    modifier = Modifier.size(14.dp),
+                )
+                Text(
+                    text = currentTrackName.ifBlank { "—" },
+                    color = TextWhiteDigit,
+                    fontSize = 11.sp,
+                    fontWeight = FontWeight.SemiBold,
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis,
+                    modifier = Modifier.weight(1f),
+                )
+                Box(
+                    modifier = Modifier
+                        .minimumInteractiveComponentSize()
+                        .size(30.dp)
+                        .tvFocusHighlight(CircleShape)
+                        .clip(CircleShape)
+                        .clickable(onClick = onPrevTrack)
+                        .testTag("music_prev_track_button"),
+                    contentAlignment = Alignment.Center,
+                ) {
+                    Icon(
+                        imageVector = Icons.Filled.SkipPrevious,
+                        contentDescription = stringResource(R.string.cd_prev_track),
+                        tint = TextCyanLabel,
+                        modifier = Modifier.size(20.dp),
+                    )
+                }
+                Box(
+                    modifier = Modifier
+                        .minimumInteractiveComponentSize()
+                        .size(30.dp)
+                        .tvFocusHighlight(CircleShape)
+                        .clip(CircleShape)
+                        .clickable(onClick = onNextTrack)
+                        .testTag("music_next_track_button"),
+                    contentAlignment = Alignment.Center,
+                ) {
+                    Icon(
+                        imageVector = Icons.Filled.SkipNext,
+                        contentDescription = stringResource(R.string.cd_next_track),
+                        tint = TextCyanLabel,
+                        modifier = Modifier.size(20.dp),
+                    )
+                }
+            }
+        }
+        if (unavailableCount > 0) {
+            Row(
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.spacedBy(4.dp),
+            ) {
+                Icon(
+                    imageVector = Icons.Filled.WarningAmber,
+                    contentDescription = null,
+                    tint = ErrorCoral,
+                    modifier = Modifier.size(14.dp),
+                )
+                Text(
+                    text = stringResource(R.string.music_unavailable_warning, unavailableCount),
+                    color = ErrorCoral,
+                    fontSize = 10.sp,
+                    fontWeight = FontWeight.SemiBold,
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis,
+                )
+            }
+        }
         OutlinedButton(
             onClick = onEditPlaylist,
             shape = RoundedCornerShape(10.dp),
@@ -1934,6 +2214,8 @@ fun PlaylistEditorOverlay(
     onRemoveTrack: (String) -> Unit,
     onResetPlaylist: () -> Unit,
     onDismiss: () -> Unit,
+    unavailableTrackIds: Set<String> = emptySet(),
+    onCleanUnavailable: () -> Unit = {},
 ) {
     BackHandler(onBack = onDismiss)
     val isFull = tracks.size >= MAX_PLAYLIST_SIZE
@@ -2136,6 +2418,40 @@ fun PlaylistEditorOverlay(
                 )
             }
 
+            if (unavailableTrackIds.isNotEmpty()) {
+                Spacer(modifier = Modifier.height(gapSm))
+                OutlinedButton(
+                    onClick = onCleanUnavailable,
+                    shape = RoundedCornerShape(10.dp),
+                    border = BorderStroke(1.2.dp, ErrorCoral.copy(alpha = 0.85f)),
+                    colors = ButtonDefaults.outlinedButtonColors(
+                        containerColor = Color(0xFF2B1020),
+                        contentColor = ErrorCoral,
+                    ),
+                    contentPadding = PaddingValues(horizontal = 12.dp),
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .height(48.dp)
+                        .tvFocusHighlight(RoundedCornerShape(10.dp))
+                        .testTag("playlist_clean_unavailable_button"),
+                ) {
+                    Icon(
+                        imageVector = Icons.Filled.DeleteSweep,
+                        contentDescription = null,
+                        tint = ErrorCoral,
+                        modifier = Modifier.size(18.dp),
+                    )
+                    Spacer(modifier = Modifier.width(6.dp))
+                    Text(
+                        text = stringResource(R.string.playlist_clean_unavailable, unavailableTrackIds.size),
+                        color = ErrorCoral,
+                        fontWeight = FontWeight.Bold,
+                        fontSize = 12.sp,
+                        maxLines = 1,
+                    )
+                }
+            }
+
             if (notice != null) {
                 Spacer(modifier = Modifier.height(4.dp))
                 Text(
@@ -2177,8 +2493,9 @@ fun PlaylistEditorOverlay(
                     verticalArrangement = Arrangement.spacedBy(6.dp),
                 ) {
                     itemsIndexed(tracks, key = { _, item -> item.id }) { idx, track ->
-                        val isPlayingThis = idx == currentTrackIndex && (useCustomPlaylist || tracks.isNotEmpty())
-                        val isActivelyPlaying = useCustomPlaylist && idx == currentTrackIndex
+                        val isUnavailable = track.id in unavailableTrackIds
+                        val isPlayingThis = !isUnavailable && idx == currentTrackIndex && (useCustomPlaylist || tracks.isNotEmpty())
+                        val isActivelyPlaying = !isUnavailable && useCustomPlaylist && idx == currentTrackIndex
                         val canMoveUp = idx > 0
                         val canMoveDown = idx < tracks.lastIndex
                         Column(
@@ -2186,13 +2503,19 @@ fun PlaylistEditorOverlay(
                                 .fillMaxWidth()
                                 .tvFocusHighlight(RoundedCornerShape(10.dp))
                                 .clip(RoundedCornerShape(10.dp))
-                                .background(if (isActivelyPlaying) Color(0xFF1E3E82) else Color(0xFF0A1D47))
+                                .background(
+                                    when {
+                                        isUnavailable -> Color(0xFF241320)
+                                        isActivelyPlaying -> Color(0xFF1E3E82)
+                                        else -> Color(0xFF0A1D47)
+                                    },
+                                )
                                 .border(
                                     width = 1.dp,
-                                    color = HudBorderCyan.copy(alpha = 0.45f),
+                                    color = if (isUnavailable) ErrorCoral.copy(alpha = 0.6f) else HudBorderCyan.copy(alpha = 0.45f),
                                     shape = RoundedCornerShape(10.dp),
                                 )
-                                .clickable { onSelectTrack(idx) }
+                                .clickable(enabled = !isUnavailable) { onSelectTrack(idx) }
                                 .padding(start = 10.dp, end = 4.dp, top = 8.dp, bottom = 2.dp)
                                 .testTag("playlist_track_row_$idx"),
                         ) {
@@ -2206,13 +2529,31 @@ fun PlaylistEditorOverlay(
                                     modifier = Modifier
                                         .size(24.dp)
                                         .clip(CircleShape)
-                                        .background(if (isActivelyPlaying) GoldRank.copy(alpha = 0.25f) else Color(0xFF16336B))
-                                        .border(1.dp, if (isActivelyPlaying) GoldRank else HudBorderCyan.copy(alpha = 0.55f), CircleShape),
+                                        .background(
+                                            when {
+                                                isUnavailable -> ErrorCoral.copy(alpha = 0.2f)
+                                                isActivelyPlaying -> GoldRank.copy(alpha = 0.25f)
+                                                else -> Color(0xFF16336B)
+                                            },
+                                        )
+                                        .border(
+                                            1.dp,
+                                            when {
+                                                isUnavailable -> ErrorCoral.copy(alpha = 0.8f)
+                                                isActivelyPlaying -> GoldRank
+                                                else -> HudBorderCyan.copy(alpha = 0.55f)
+                                            },
+                                            CircleShape,
+                                        ),
                                     contentAlignment = Alignment.Center,
                                 ) {
                                     Text(
                                         text = "${idx + 1}",
-                                        color = if (isActivelyPlaying) GoldRank else TextCyanLabel,
+                                        color = when {
+                                            isUnavailable -> ErrorCoral
+                                            isActivelyPlaying -> GoldRank
+                                            else -> TextCyanLabel
+                                        },
                                         fontFamily = OrbitronFontFamily,
                                         fontWeight = FontWeight.Bold,
                                         fontSize = 10.sp,
@@ -2220,13 +2561,30 @@ fun PlaylistEditorOverlay(
                                 }
                                 Text(
                                     text = track.displayName,
-                                    color = if (isActivelyPlaying) GoldRank else TextWhiteDigit,
+                                    color = when {
+                                        isUnavailable -> TextMutedBlue.copy(alpha = 0.65f)
+                                        isActivelyPlaying -> GoldRank
+                                        else -> TextWhiteDigit
+                                    },
                                     fontWeight = FontWeight.Bold,
                                     fontSize = 13.sp,
                                     maxLines = 1,
                                     overflow = TextOverflow.Ellipsis,
                                     modifier = Modifier.weight(1f),
                                 )
+                                if (isUnavailable) {
+                                    Text(
+                                        text = stringResource(R.string.playlist_track_unavailable_badge),
+                                        color = Color(0xFF2B0A14),
+                                        fontFamily = JetBrainsMonoFontFamily,
+                                        fontWeight = FontWeight.Bold,
+                                        fontSize = 9.sp,
+                                        modifier = Modifier
+                                            .clip(RoundedCornerShape(5.dp))
+                                            .background(ErrorCoral)
+                                            .padding(horizontal = 5.dp, vertical = 2.dp),
+                                    )
+                                }
                             }
                             // Bottom row: status hint on left + accessible 48dp reorder/remove icons on right
                             Row(
@@ -2236,6 +2594,8 @@ fun PlaylistEditorOverlay(
                             ) {
                                 Text(
                                     text = when {
+                                        isUnavailable ->
+                                            stringResource(R.string.music_unavailable_warning, 1)
                                         isActivelyPlaying && playlistPlayMode == PlaylistPlayMode.REPEAT_ONE ->
                                             stringResource(R.string.playlist_current_repeat_one)
                                         isActivelyPlaying && playlistPlayMode == PlaylistPlayMode.SHUFFLE ->
@@ -2247,7 +2607,11 @@ fun PlaylistEditorOverlay(
                                         else ->
                                             stringResource(R.string.playlist_tap_to_select)
                                     },
-                                    color = if (isActivelyPlaying) GoldRank.copy(alpha = 0.92f) else TextMutedBlue.copy(alpha = 0.72f),
+                                    color = when {
+                                        isUnavailable -> ErrorCoral.copy(alpha = 0.9f)
+                                        isActivelyPlaying -> GoldRank.copy(alpha = 0.92f)
+                                        else -> TextMutedBlue.copy(alpha = 0.72f)
+                                    },
                                     fontSize = 10.sp,
                                     maxLines = 1,
                                     overflow = TextOverflow.Ellipsis,

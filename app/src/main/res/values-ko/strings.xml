@@ -258,4 +258,24 @@ MP3, AAC, WAV, M4A, OGG, FLAC 파일을 넣은 뒤 다시 검색을 눌러주세
     <string name="playlist_shuffle_on">재생 모드: 셔플 재생</string>
     <string name="playlist_repeat_badge_shuffle">셔플</string>
     <string name="playlist_current_shuffle">현재 곡 • 셔플 재생 중</string>
+
+    <!-- Audio Enhancements (1-7) -->
+    <string name="tv_mp3_filter_all">전체 (%1$d)</string>
+    <string name="tv_mp3_filter_local">기기 (%1$d)</string>
+    <string name="tv_mp3_filter_usb">USB (%1$d)</string>
+    <string name="tv_mp3_search_hint">곡명 또는 폴더 검색…</string>
+    <string name="tv_mp3_filter_empty">일치하는 오디오 파일이 없습니다.</string>
+    <string name="tv_mp3_already_added_badge">추가됨</string>
+    <string name="notice_added_with_duplicates">%1$d곡 추가됨 (중복 %2$d곡 건너뜀).</string>
+    <string name="notice_all_duplicates">선택한 %1$d곡은 이미 목록에 있습니다.</string>
+    <string name="notice_cleaned_unavailable">사용 불가 곡 %1$d곡을 제거했습니다.</string>
+    <string name="playlist_clean_unavailable">사용 불가 곡 일괄 제거 (%1$d)</string>
+    <string name="playlist_track_unavailable_badge">사용 불가</string>
+    <string name="music_unavailable_warning">%1$d곡을 읽을 수 없습니다 (USB 분리 또는 삭제됨)</string>
+    <string name="music_volume_label">음악 볼륨</string>
+    <string name="sfx_volume_label">효과음 볼륨</string>
+    <string name="cd_prev_track">이전 곡</string>
+    <string name="cd_next_track">다음 곡</string>
+    <string name="cd_volume_down">%1$s 줄이기</string>
+    <string name="cd_volume_up">%1$s 높이기</string>
 </resources>

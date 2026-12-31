@@ -88,6 +88,7 @@ data class PlaylistImportResult(
     val tracks: List<PlaylistTrack>,
     val addedCount: Int,
     val skippedCount: Int,
+    val duplicateCount: Int = 0,
     val reachedLimit: Boolean,
     val firstError: PlaylistImportError? = null,
 )
@@ -138,6 +139,25 @@ class CustomMusicStore(context: Context) {
         return null
     }
 
+    fun isTrackAvailable(track: PlaylistTrack): Boolean {
+        val source = sourceForTrack(track) ?: return false
+        if (source.file != null) {
+            return source.file.exists() && source.file.isFile && source.file.length() > 0L
+        }
+        val uri = source.uri ?: return false
+        return try {
+            appContext.contentResolver.openFileDescriptor(uri, "r")?.use { pfd ->
+                pfd.statSize != 0L
+            } ?: false
+        } catch (_: Throwable) {
+            false
+        }
+    }
+
+    suspend fun findUnavailableTrackIds(tracks: List<PlaylistTrack>): Set<String> = withContext(Dispatchers.IO) {
+        tracks.filterNot { isTrackAvailable(it) }.map { it.id }.toSet()
+    }
+
     suspend fun loadPlaylist(legacyDisplayName: String = ""): List<PlaylistTrack> =
         withContext(Dispatchers.IO) {
             synchronized(lock) {
@@ -166,12 +186,15 @@ class CustomMusicStore(context: Context) {
         val resolver = appContext.contentResolver
         var added = 0
         var skipped = 0
+        var duplicates = 0
         var reachedLimit = false
         var firstError: PlaylistImportError? = null
 
         val updatedList = synchronized(lock) {
             if (!playlistDir.exists()) playlistDir.mkdirs()
             val list = readIndexLocked().toMutableList()
+            val existingUris = list.mapNotNull { it.sourceUri.trim().lowercase().takeIf(String::isNotEmpty) }.toMutableSet()
+            val existingNames = list.map { it.displayName.trim().lowercase() }.toMutableSet()
 
             for (entry in entries) {
                 if (list.size >= MAX_PLAYLIST_SIZE) {
@@ -181,9 +204,18 @@ class CustomMusicStore(context: Context) {
                 }
 
                 val uri = entry.uri
+                val uriKey = uri.toString().trim().lowercase()
                 val displayName = entry.displayName.trim().takeIf { it.isNotBlank() }
                     ?: resolveDisplayName(uri)
                     ?: "track_${list.size + 1}.mp3"
+                val nameKey = displayName.trim().lowercase()
+
+                // Prevent duplicate tracks from consuming playlist slots
+                if (uriKey in existingUris || nameKey in existingNames) {
+                    duplicates++
+                    skipped++
+                    continue
+                }
                 val mimeType = if (uri.scheme.equals("file", ignoreCase = true)) {
                     ""
                 } else {
@@ -220,6 +252,8 @@ class CustomMusicStore(context: Context) {
                                 sourceUri = uri.toString(),
                             ),
                         )
+                        existingUris.add(uriKey)
+                        existingNames.add(nameKey)
                         added++
                         continue
                     }
@@ -263,6 +297,8 @@ class CustomMusicStore(context: Context) {
                             fileName = targetName,
                         ),
                     )
+                    existingUris.add(uriKey)
+                    existingNames.add(nameKey)
                     added++
                     writeIndexLocked(list)
                     onProgress?.invoke(list.toList())
@@ -286,19 +322,24 @@ class CustomMusicStore(context: Context) {
             tracks = updatedList,
             addedCount = added,
             skippedCount = skipped,
+            duplicateCount = duplicates,
             reachedLimit = reachedLimit || updatedList.size >= MAX_PLAYLIST_SIZE,
             firstError = firstError,
         )
     }
 
-    suspend fun removeTrack(trackId: String): List<PlaylistTrack> = withContext(Dispatchers.IO) {
+    suspend fun removeTrack(trackId: String): List<PlaylistTrack> =
+        removeTracks(setOf(trackId))
+
+    suspend fun removeTracks(trackIds: Set<String>): List<PlaylistTrack> = withContext(Dispatchers.IO) {
         synchronized(lock) {
             val current = readIndexLocked()
-            val toRemove = current.firstOrNull { it.id == trackId }
-            if (toRemove != null && toRemove.fileName.isNotBlank()) {
-                fileForTrack(toRemove).delete()
+            current.forEach { track ->
+                if (track.id in trackIds && track.fileName.isNotBlank()) {
+                    fileForTrack(track).delete()
+                }
             }
-            val updated = current.filterNot { it.id == trackId }
+            val updated = current.filterNot { it.id in trackIds }
             writeIndexLocked(updated)
             updated
         }
@@ -364,9 +405,8 @@ class CustomMusicStore(context: Context) {
                 val sourceUri = obj.optString("sourceUri")
                 if (fileName.isBlank() && sourceUri.isBlank()) continue
                 val track = PlaylistTrack(id, name, fileName, sourceUri)
-                if (sourceForTrack(track) != null) {
-                    result.add(track)
-                }
+                // Keep entry even if temporarily unavailable (e.g. USB unplugged) so user sees warning & can clean up.
+                result.add(track)
             }
             result.take(MAX_PLAYLIST_SIZE)
         } catch (_: Throwable) {

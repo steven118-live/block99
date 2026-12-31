@@ -3,6 +3,7 @@ package com.example.data
 import android.content.Context
 import androidx.datastore.preferences.core.booleanPreferencesKey
 import androidx.datastore.preferences.core.edit
+import androidx.datastore.preferences.core.floatPreferencesKey
 import androidx.datastore.preferences.core.intPreferencesKey
 import androidx.datastore.preferences.core.longPreferencesKey
 import androidx.datastore.preferences.core.stringPreferencesKey
@@ -36,6 +37,8 @@ data class LocalGameSettings(
     val highestLevel: Int = 1,
     val musicEnabled: Boolean = true,
     val sfxEnabled: Boolean = true,
+    val musicVolume: Float = 0.85f,
+    val sfxVolume: Float = 0.85f,
     val lastGameMode: GameMode = GameMode.STAGE,
     val lastStageTargetLines: Int = 100,
     val singleSpeedUpEnabled: Boolean = true,
@@ -57,6 +60,8 @@ class GamePreferences(private val context: Context) {
     private val keyHighestLevel = intPreferencesKey("highest_level")
     private val keyMusicEnabled = booleanPreferencesKey("music_enabled")
     private val keySfxEnabled = booleanPreferencesKey("sfx_enabled")
+    private val keyMusicVolume = floatPreferencesKey("music_volume")
+    private val keySfxVolume = floatPreferencesKey("sfx_volume")
     private val keyLastGameMode = stringPreferencesKey("last_game_mode")
     private val keyLastStageTargetLines = intPreferencesKey("last_stage_target_lines")
     private val keySingleSpeedUpEnabled = booleanPreferencesKey("single_speed_up_enabled")
@@ -86,6 +91,8 @@ class GamePreferences(private val context: Context) {
             highestLevel = (prefs[keyHighestLevel] ?: 1).coerceIn(1, 99),
             musicEnabled = prefs[keyMusicEnabled] ?: true,
             sfxEnabled = prefs[keySfxEnabled] ?: true,
+            musicVolume = (prefs[keyMusicVolume] ?: 0.85f).coerceIn(0f, 1f),
+            sfxVolume = (prefs[keySfxVolume] ?: 0.85f).coerceIn(0f, 1f),
             lastGameMode = GameMode.entries.firstOrNull { it.name == rawMode } ?: GameMode.STAGE,
             lastStageTargetLines = (prefs[keyLastStageTargetLines] ?: 100)
                 .coerceIn(MIN_STAGE_TARGET_LINES, MAX_STAGE_TARGET_LINES),
@@ -167,6 +174,18 @@ class GamePreferences(private val context: Context) {
         }
     }
 
+    suspend fun setMusicVolume(volume: Float) {
+        context.gamePrefsDataStore.edit { prefs ->
+            prefs[keyMusicVolume] = volume.coerceIn(0f, 1f)
+        }
+    }
+
+    suspend fun setSfxVolume(volume: Float) {
+        context.gamePrefsDataStore.edit { prefs ->
+            prefs[keySfxVolume] = volume.coerceIn(0f, 1f)
+        }
+    }
+
     suspend fun setCustomMusicName(name: String) {
         context.gamePrefsDataStore.edit { prefs ->
             prefs[keyCustomMusicName] = name.trim().take(80)
@@ -218,6 +237,8 @@ class GamePreferences(private val context: Context) {
             prefs[keyPlayerName] = currentRoster.firstOrNull() ?: "方塊玩家"
             prefs[keyMusicEnabled] = true
             prefs[keySfxEnabled] = true
+            prefs[keyMusicVolume] = 0.85f
+            prefs[keySfxVolume] = 0.85f
             prefs[keyLastGameMode] = GameMode.STAGE.name
             prefs[keyLastStageTargetLines] = 100
             prefs[keySingleSpeedUpEnabled] = true

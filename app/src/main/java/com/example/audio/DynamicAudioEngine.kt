@@ -2,9 +2,12 @@ package com.example.audio
 
 import android.content.Context
 import android.media.AudioAttributes
+import android.media.AudioFocusRequest
 import android.media.AudioFormat
+import android.media.AudioManager
 import android.media.AudioTrack
 import android.media.MediaPlayer
+import android.os.Build
 import com.example.data.AudioPlaybackSource
 import com.example.data.PlaylistPlayMode
 import com.example.game.GameEvent
@@ -48,6 +51,21 @@ class DynamicAudioEngine {
     private var sfxEnabled = true
 
     @Volatile
+    private var musicVolume = 0.85f
+
+    @Volatile
+    private var sfxVolume = 0.85f
+
+    @Volatile
+    private var audioFocusDuckFactor = 1.0f
+
+    @Volatile
+    private var hasAudioFocus = true
+
+    @Volatile
+    private var pausedByAudioFocus = false
+
+    @Volatile
     private var currentLevel = 1
 
     @Volatile
@@ -64,6 +82,42 @@ class DynamicAudioEngine {
 
     private val mediaLock = Any()
     private var appContext: Context? = null
+    private var audioManager: AudioManager? = null
+    private var focusRequest: AudioFocusRequest? = null
+    private val audioFocusListener = AudioManager.OnAudioFocusChangeListener { change ->
+        when (change) {
+            AudioManager.AUDIOFOCUS_GAIN -> {
+                audioFocusDuckFactor = 1.0f
+                hasAudioFocus = true
+                pausedByAudioFocus = false
+                synchronized(mediaLock) {
+                    applyCustomPlayerVolumeLocked()
+                    syncCustomPlayerStateLocked()
+                }
+            }
+            AudioManager.AUDIOFOCUS_LOSS_TRANSIENT_CAN_DUCK -> {
+                audioFocusDuckFactor = 0.25f
+                synchronized(mediaLock) {
+                    applyCustomPlayerVolumeLocked()
+                }
+            }
+            AudioManager.AUDIOFOCUS_LOSS_TRANSIENT -> {
+                hasAudioFocus = false
+                pausedByAudioFocus = true
+                synchronized(mediaLock) {
+                    syncCustomPlayerStateLocked()
+                }
+            }
+            AudioManager.AUDIOFOCUS_LOSS -> {
+                hasAudioFocus = false
+                pausedByAudioFocus = false
+                audioFocusDuckFactor = 1.0f
+                synchronized(mediaLock) {
+                    syncCustomPlayerStateLocked()
+                }
+            }
+        }
+    }
     private var customPlayer: MediaPlayer? = null
     private var customPlayerPrepared = false
     private var preparedSourceKey: String? = null
@@ -139,6 +193,7 @@ class DynamicAudioEngine {
     fun release() {
         running = false
         playingMusic = false
+        abandonAudioFocus()
         audioThread?.interrupt()
         audioThread = null
         activeSfx.clear()
@@ -149,8 +204,13 @@ class DynamicAudioEngine {
     }
 
     fun setMusicPlaying(active: Boolean) {
-        if (playingMusic == active) return
+        if (playingMusic == active && (!active || hasAudioFocus)) return
         playingMusic = active
+        if (active && musicEnabled) {
+            requestAudioFocus()
+        } else if (!active) {
+            pausedByAudioFocus = false
+        }
         synchronized(mediaLock) {
             syncCustomPlayerStateLocked()
         }
@@ -160,8 +220,77 @@ class DynamicAudioEngine {
         if (musicEnabled == musicOn && sfxEnabled == sfxOn) return
         musicEnabled = musicOn
         sfxEnabled = sfxOn
+        if (musicOn && playingMusic) {
+            requestAudioFocus()
+        }
         synchronized(mediaLock) {
             syncCustomPlayerStateLocked()
+        }
+    }
+
+    fun setVolumes(musicVol: Float, sfxVol: Float) {
+        val m = musicVol.coerceIn(0f, 1f)
+        val s = sfxVol.coerceIn(0f, 1f)
+        if (musicVolume == m && sfxVolume == s) return
+        musicVolume = m
+        sfxVolume = s
+        synchronized(mediaLock) {
+            applyCustomPlayerVolumeLocked()
+        }
+    }
+
+    private fun requestAudioFocus() {
+        val am = audioManager ?: return
+        try {
+            val result = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
+                val req = focusRequest ?: AudioFocusRequest.Builder(AudioManager.AUDIOFOCUS_GAIN)
+                    .setAudioAttributes(
+                        AudioAttributes.Builder()
+                            .setUsage(AudioAttributes.USAGE_GAME)
+                            .setContentType(AudioAttributes.CONTENT_TYPE_MUSIC)
+                            .build(),
+                    )
+                    .setAcceptsDelayedFocusGain(true)
+                    .setWillPauseWhenDucked(false)
+                    .setOnAudioFocusChangeListener(audioFocusListener)
+                    .build()
+                    .also { focusRequest = it }
+                am.requestAudioFocus(req)
+            } else {
+                @Suppress("DEPRECATION")
+                am.requestAudioFocus(
+                    audioFocusListener,
+                    AudioManager.STREAM_MUSIC,
+                    AudioManager.AUDIOFOCUS_GAIN,
+                )
+            }
+            if (result == AudioManager.AUDIOFOCUS_REQUEST_GRANTED) {
+                hasAudioFocus = true
+                audioFocusDuckFactor = 1.0f
+                pausedByAudioFocus = false
+            }
+        } catch (_: Throwable) {
+        }
+    }
+
+    private fun abandonAudioFocus() {
+        val am = audioManager ?: return
+        try {
+            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
+                focusRequest?.let { am.abandonAudioFocusRequest(it) }
+            } else {
+                @Suppress("DEPRECATION")
+                am.abandonAudioFocus(audioFocusListener)
+            }
+        } catch (_: Throwable) {
+        }
+    }
+
+    private fun applyCustomPlayerVolumeLocked() {
+        val vol = (0.78f * musicVolume * audioFocusDuckFactor).coerceIn(0f, 1f)
+        try {
+            customPlayer?.setVolume(vol, vol)
+        } catch (_: Throwable) {
         }
     }
 
@@ -175,7 +304,9 @@ class DynamicAudioEngine {
     }
 
     fun attachContext(context: Context) {
-        appContext = context.applicationContext
+        val app = context.applicationContext
+        appContext = app
+        audioManager = app.getSystemService(Context.AUDIO_SERVICE) as? AudioManager
     }
 
     fun setPlayMode(mode: PlaylistPlayMode) {
@@ -197,9 +328,46 @@ class DynamicAudioEngine {
             currentTrackIndex = target
             shuffleBag.remove(target)
             if (useCustomPlaylist) {
-                prepareTrackLocked(startIndex = target, autoSkip = false)
+                prepareTrackLocked(startIndex = target, autoSkip = true)
             } else {
                 onTrackChanged?.invoke(target)
+            }
+        }
+    }
+
+    fun skipToNextTrack() {
+        synchronized(mediaLock) {
+            if (playlistSources.isEmpty()) return
+            val size = playlistSources.size
+            val nextIdx = if (playMode == PlaylistPlayMode.SHUFFLE && size > 1) {
+                pickNextShuffleIndexLocked(size, excludeIndex = currentTrackIndex)
+            } else {
+                (currentTrackIndex + 1).coerceAtLeast(0) % size
+            }
+            currentTrackIndex = nextIdx
+            if (useCustomPlaylist) {
+                prepareTrackLocked(startIndex = nextIdx, autoSkip = true)
+            } else {
+                onTrackChanged?.invoke(nextIdx)
+            }
+        }
+    }
+
+    fun skipToPreviousTrack() {
+        synchronized(mediaLock) {
+            if (playlistSources.isEmpty()) return
+            val size = playlistSources.size
+            val prevIdx = if (currentTrackIndex in 0 until size) {
+                (currentTrackIndex - 1 + size) % size
+            } else {
+                0
+            }
+            currentTrackIndex = prevIdx
+            shuffleBag.remove(prevIdx)
+            if (useCustomPlaylist) {
+                prepareTrackLocked(startIndex = prevIdx, autoSkip = true)
+            } else {
+                onTrackChanged?.invoke(prevIdx)
             }
         }
     }
@@ -338,7 +506,8 @@ class DynamicAudioEngine {
                         else -> throw IllegalStateException("Empty audio source")
                     }
                     isLooping = (playMode == PlaylistPlayMode.REPEAT_ONE) || (list.size == 1)
-                    setVolume(0.78f, 0.78f)
+                    val vol = (0.78f * musicVolume * audioFocusDuckFactor).coerceIn(0f, 1f)
+                    setVolume(vol, vol)
                     setOnCompletionListener {
                         synchronized(mediaLock) {
                             if (!useCustomPlaylist || playlistSources.isEmpty()) return@synchronized
@@ -392,9 +561,10 @@ class DynamicAudioEngine {
     private fun syncCustomPlayerStateLocked() {
         val player = customPlayer ?: return
         if (!customPlayerPrepared) return
-        val shouldPlay = playingMusic && musicEnabled && useCustomPlaylist && customMusicActive
+        val shouldPlay = playingMusic && musicEnabled && useCustomPlaylist && customMusicActive && hasAudioFocus
         try {
             if (shouldPlay) {
+                applyCustomPlayerVolumeLocked()
                 if (!player.isPlaying) {
                     player.start()
                 }
@@ -554,7 +724,9 @@ class DynamicAudioEngine {
         var prevSample = 0.0
 
         while (running) {
-            val musicActive = playingMusic && musicEnabled && !customMusicActive
+            val musicActive = playingMusic && musicEnabled && !customMusicActive && hasAudioFocus && musicVolume > 0.001f
+            val mVol = musicVolume * audioFocusDuckFactor
+            val sVol = if (sfxEnabled) sfxVolume else 0f
             val level = currentLevel
             val tier = LevelCurve.musicTier(level)
             val bpm = LevelCurve.musicBpm(level, isDanger)
@@ -696,7 +868,7 @@ class DynamicAudioEngine {
                 }
 
                 // Gentle low-pass smoothing + soft saturation so audio is crisp and never clips
-                val combined = (mix * 0.72 + sfxMix * 0.85)
+                val combined = (mix * 0.72 * mVol + sfxMix * 0.85 * sVol)
                 val smoothed = prevSample * 0.18 + combined * 0.82
                 prevSample = smoothed
                 val shaped = tanh(smoothed * 1.15)

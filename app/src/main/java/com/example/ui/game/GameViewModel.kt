@@ -131,8 +131,14 @@ class GameViewModel(
     private val _playlist = MutableStateFlow<List<PlaylistTrack>>(emptyList())
     val playlist: StateFlow<List<PlaylistTrack>> = _playlist.asStateFlow()
 
+    private val _unavailableTrackIds = MutableStateFlow<Set<String>>(emptySet())
+    val unavailableTrackIds: StateFlow<Set<String>> = _unavailableTrackIds.asStateFlow()
+
     private val _currentTrackIndex = MutableStateFlow(-1)
     val currentTrackIndex: StateFlow<Int> = _currentTrackIndex.asStateFlow()
+
+    @Volatile
+    private var configuredTrackIds: List<String> = emptyList()
 
     private val _showPlaylistEditor = MutableStateFlow(false)
     val showPlaylistEditor: StateFlow<Boolean> = _showPlaylistEditor.asStateFlow()
@@ -168,8 +174,15 @@ class GameViewModel(
 
     init {
         audioEngine.attachContext(customMusicStore.context)
-        audioEngine.setOnTrackChangedListener { idx ->
-            _currentTrackIndex.value = idx
+        audioEngine.setOnTrackChangedListener { engineIdx ->
+            val ids = configuredTrackIds
+            val mappedIdx = if (engineIdx in ids.indices) {
+                val targetId = ids[engineIdx]
+                _playlist.value.indexOfFirst { it.id == targetId }
+            } else {
+                -1
+            }
+            _currentTrackIndex.value = mappedIdx
         }
         audioEngine.start()
 
@@ -179,6 +192,7 @@ class GameViewModel(
                 engine.setBestScore(local.bestScore)
                 engine.setMilestonePopupEnabled(local.milestonePopupEnabled)
                 audioEngine.setPreferences(local.musicEnabled, local.sfxEnabled)
+                audioEngine.setVolumes(local.musicVolume, local.sfxVolume)
                 if (!initializedModeFromPrefs) {
                     initializedModeFromPrefs = true
                     _selectedMode.value = local.lastGameMode
@@ -199,16 +213,13 @@ class GameViewModel(
                     playlistLoaded = true
                     val loaded = customMusicStore.loadPlaylist(legacyDisplayName = local.customMusicName)
                     _playlist.value = loaded
-                    val sources = loaded.mapNotNull { customMusicStore.sourceForTrack(it) }
-                    withContext(Dispatchers.IO) {
-                        audioEngine.configurePlaylistSources(
-                            sources = sources,
-                            usePlaylist = local.useCustomPlaylist,
-                            resetToFirst = true,
-                            repeatSingle = local.repeatSingleTrack,
-                            mode = local.playMode,
-                        )
-                    }
+                    applyPlaylistToEngine(
+                        tracks = loaded,
+                        usePlaylist = local.useCustomPlaylist,
+                        resetToFirst = true,
+                        repeatSingle = local.repeatSingleTrack,
+                        mode = local.playMode,
+                    )
                 }
                 _snapshot.value = engine.snapshot()
             }
@@ -326,20 +337,66 @@ class GameViewModel(
         _customMusicNotice.value = null
         activeSessionPlayerName = nextDefaultPlayer
         audioEngine.setPreferences(musicOn = true, sfxOn = true)
+        audioEngine.setVolumes(0.85f, 0.85f)
         viewModelScope.launch {
-            val sources = _playlist.value.mapNotNull { customMusicStore.sourceForTrack(it) }
-            withContext(Dispatchers.IO) {
-                audioEngine.configurePlaylistSources(sources = sources, usePlaylist = false, resetToFirst = true)
-            }
+            applyPlaylistToEngine(
+                tracks = _playlist.value,
+                usePlaylist = false,
+                resetToFirst = true,
+            )
             val updated = saveStore.clearForPlayerAndMode(currentPlayer, currentMode)
             _savedGamesBySlot.value = updated
             preferences.resetToDefaults()
         }
     }
 
+    private suspend fun applyPlaylistToEngine(
+        tracks: List<PlaylistTrack>,
+        usePlaylist: Boolean,
+        resetToFirst: Boolean,
+        repeatSingle: Boolean? = null,
+        mode: PlaylistPlayMode? = null,
+    ) {
+        val unavailable = customMusicStore.findUnavailableTrackIds(tracks)
+        _unavailableTrackIds.value = unavailable
+        val availablePairs = tracks
+            .filter { it.id !in unavailable }
+            .mapNotNull { track ->
+                customMusicStore.sourceForTrack(track)?.let { src -> track.id to src }
+            }
+        configuredTrackIds = availablePairs.map { it.first }
+        val sources = availablePairs.map { it.second }
+        withContext(Dispatchers.IO) {
+            audioEngine.configurePlaylistSources(
+                sources = sources,
+                usePlaylist = usePlaylist,
+                resetToFirst = resetToFirst,
+                repeatSingle = repeatSingle ?: (_settings.value.playMode == PlaylistPlayMode.REPEAT_ONE),
+                mode = mode,
+            )
+        }
+    }
+
+    fun refreshPlaylistAvailability() {
+        val current = _playlist.value
+        if (current.isEmpty()) {
+            _unavailableTrackIds.value = emptySet()
+            configuredTrackIds = emptyList()
+            return
+        }
+        viewModelScope.launch {
+            applyPlaylistToEngine(
+                tracks = current,
+                usePlaylist = _settings.value.useCustomPlaylist,
+                resetToFirst = false,
+            )
+        }
+    }
+
     fun openPlaylistEditor() {
         _customMusicNotice.value = null
         _showPlaylistEditor.value = true
+        refreshPlaylistAvailability()
     }
 
     fun closePlaylistEditor() {
@@ -356,8 +413,10 @@ class GameViewModel(
     fun setUseCustomPlaylist(enabled: Boolean) {
         viewModelScope.launch {
             preferences.setUseCustomPlaylist(enabled)
-            val sources = _playlist.value.mapNotNull { customMusicStore.sourceForTrack(it) }
-            if (enabled && sources.isEmpty()) {
+            val tracks = _playlist.value
+            val unavailable = customMusicStore.findUnavailableTrackIds(tracks)
+            val hasPlayable = tracks.any { it.id !in unavailable }
+            if (enabled && !hasPlayable) {
                 _customMusicNotice.value = CustomMusicNotice(
                     resId = R.string.notice_playlist_empty_hint,
                     isError = true,
@@ -365,13 +424,11 @@ class GameViewModel(
             } else {
                 _customMusicNotice.value = null
             }
-            withContext(Dispatchers.IO) {
-                audioEngine.configurePlaylistSources(
-                    sources = sources,
-                    usePlaylist = enabled,
-                    resetToFirst = false,
-                )
-            }
+            applyPlaylistToEngine(
+                tracks = tracks,
+                usePlaylist = enabled,
+                resetToFirst = false,
+            )
         }
     }
 
@@ -396,10 +453,29 @@ class GameViewModel(
     }
 
     fun selectPlaylistTrack(index: Int) {
-        if (index !in _playlist.value.indices) return
+        val list = _playlist.value
+        if (index !in list.indices) return
+        val track = list[index]
+        if (track.id in _unavailableTrackIds.value) return
+        val engineIdx = configuredTrackIds.indexOf(track.id)
+        if (engineIdx < 0) return
         _currentTrackIndex.value = index
         viewModelScope.launch(Dispatchers.IO) {
-            audioEngine.selectTrack(index)
+            audioEngine.selectTrack(engineIdx)
+        }
+    }
+
+    fun nextPlaylistTrack() {
+        if (configuredTrackIds.isEmpty()) return
+        viewModelScope.launch(Dispatchers.IO) {
+            audioEngine.skipToNextTrack()
+        }
+    }
+
+    fun prevPlaylistTrack() {
+        if (configuredTrackIds.isEmpty()) return
+        viewModelScope.launch(Dispatchers.IO) {
+            audioEngine.skipToPreviousTrack()
         }
     }
 
@@ -415,16 +491,19 @@ class GameViewModel(
                 onProgress = { partial -> _playlist.value = partial },
             )
             _playlist.value = result.tracks
-            val sources = result.tracks.mapNotNull { customMusicStore.sourceForTrack(it) }
-            withContext(Dispatchers.IO) {
-                audioEngine.configurePlaylistSources(
-                    sources = sources,
-                    usePlaylist = _settings.value.useCustomPlaylist,
-                    resetToFirst = false,
-                )
-            }
+            applyPlaylistToEngine(
+                tracks = result.tracks,
+                usePlaylist = _settings.value.useCustomPlaylist,
+                resetToFirst = false,
+            )
             val firstError = result.firstError
             _customMusicNotice.value = when {
+                result.addedCount > 0 && result.duplicateCount > 0 ->
+                    CustomMusicNotice(
+                        resId = R.string.notice_added_with_duplicates,
+                        args = listOf(result.addedCount, result.duplicateCount),
+                        isError = false,
+                    )
                 result.addedCount > 0 && result.reachedLimit && result.skippedCount > 0 ->
                     CustomMusicNotice(
                         resId = R.string.notice_added_limit,
@@ -448,6 +527,12 @@ class GameViewModel(
                     CustomMusicNotice(
                         resId = R.string.notice_added_count,
                         args = listOf(result.addedCount),
+                        isError = false,
+                    )
+                result.duplicateCount > 0 ->
+                    CustomMusicNotice(
+                        resId = R.string.notice_all_duplicates,
+                        args = listOf(result.duplicateCount),
                         isError = false,
                     )
                 result.reachedLimit ->
@@ -481,14 +566,11 @@ class GameViewModel(
             val removedName = _playlist.value.firstOrNull { it.id == trackId }?.displayName
             val updated = customMusicStore.removeTrack(trackId)
             _playlist.value = updated
-            val sources = updated.mapNotNull { customMusicStore.sourceForTrack(it) }
-            withContext(Dispatchers.IO) {
-                audioEngine.configurePlaylistSources(
-                    sources = sources,
-                    usePlaylist = _settings.value.useCustomPlaylist,
-                    resetToFirst = false,
-                )
-            }
+            applyPlaylistToEngine(
+                tracks = updated,
+                usePlaylist = _settings.value.useCustomPlaylist,
+                resetToFirst = false,
+            )
             if (removedName != null) {
                 _customMusicNotice.value = CustomMusicNotice(
                     resId = R.string.notice_removed_track,
@@ -496,6 +578,26 @@ class GameViewModel(
                     isError = false,
                 )
             }
+        }
+    }
+
+    fun removeUnavailableTracks() {
+        val ids = _unavailableTrackIds.value
+        if (ids.isEmpty()) return
+        viewModelScope.launch {
+            val count = ids.size
+            val updated = customMusicStore.removeTracks(ids)
+            _playlist.value = updated
+            applyPlaylistToEngine(
+                tracks = updated,
+                usePlaylist = _settings.value.useCustomPlaylist,
+                resetToFirst = false,
+            )
+            _customMusicNotice.value = CustomMusicNotice(
+                resId = R.string.notice_cleaned_unavailable,
+                args = listOf(count),
+                isError = false,
+            )
         }
     }
 
@@ -511,14 +613,11 @@ class GameViewModel(
         viewModelScope.launch {
             val updated = customMusicStore.moveTrack(trackId, offset)
             _playlist.value = updated
-            val sources = updated.mapNotNull { customMusicStore.sourceForTrack(it) }
-            withContext(Dispatchers.IO) {
-                audioEngine.configurePlaylistSources(
-                    sources = sources,
-                    usePlaylist = _settings.value.useCustomPlaylist,
-                    resetToFirst = false,
-                )
-            }
+            applyPlaylistToEngine(
+                tracks = updated,
+                usePlaylist = _settings.value.useCustomPlaylist,
+                resetToFirst = false,
+            )
         }
     }
 
@@ -526,6 +625,8 @@ class GameViewModel(
         viewModelScope.launch {
             val updated = customMusicStore.clearPlaylist()
             _playlist.value = updated
+            _unavailableTrackIds.value = emptySet()
+            configuredTrackIds = emptyList()
             withContext(Dispatchers.IO) {
                 audioEngine.configurePlaylistSources(
                     sources = emptyList(),
@@ -810,6 +911,34 @@ class GameViewModel(
         viewModelScope.launch {
             preferences.setSfxEnabled(next)
         }
+    }
+
+    fun setMusicVolume(volume: Float) {
+        val clamped = volume.coerceIn(0f, 1f)
+        _settings.update { it.copy(musicVolume = clamped) }
+        audioEngine.setVolumes(clamped, _settings.value.sfxVolume)
+        viewModelScope.launch {
+            preferences.setMusicVolume(clamped)
+        }
+    }
+
+    fun setSfxVolume(volume: Float) {
+        val clamped = volume.coerceIn(0f, 1f)
+        _settings.update { it.copy(sfxVolume = clamped) }
+        audioEngine.setVolumes(_settings.value.musicVolume, clamped)
+        viewModelScope.launch {
+            preferences.setSfxVolume(clamped)
+        }
+    }
+
+    fun adjustMusicVolume(delta: Float) {
+        val stepped = (((_settings.value.musicVolume + delta) * 20f).toInt() / 20f).coerceIn(0f, 1f)
+        setMusicVolume(stepped)
+    }
+
+    fun adjustSfxVolume(delta: Float) {
+        val stepped = (((_settings.value.sfxVolume + delta) * 20f).toInt() / 20f).coerceIn(0f, 1f)
+        setSfxVolume(stepped)
     }
 
     fun setAppLanguageTag(tag: String) {

@@ -1,8 +1,11 @@
 package com.example.ui.game
 
 import android.Manifest
+import android.content.BroadcastReceiver
 import android.content.ContentUris
 import android.content.Context
+import android.content.Intent
+import android.content.IntentFilter
 import android.content.pm.PackageManager
 import android.net.Uri
 import android.os.Build
@@ -37,6 +40,8 @@ import androidx.compose.foundation.lazy.itemsIndexed
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.text.KeyboardActions
+import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.ArrowUpward
@@ -45,6 +50,7 @@ import androidx.compose.material.icons.filled.Close
 import androidx.compose.material.icons.filled.Folder
 import androidx.compose.material.icons.filled.MusicNote
 import androidx.compose.material.icons.filled.Refresh
+import androidx.compose.material.icons.filled.Search
 import androidx.compose.material.icons.filled.SelectAll
 import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
@@ -52,8 +58,11 @@ import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.OutlinedButton
+import androidx.compose.material3.OutlinedTextField
+import androidx.compose.material3.OutlinedTextFieldDefaults
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
@@ -72,6 +81,7 @@ import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.input.ImeAction
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
@@ -116,6 +126,13 @@ private data class StorageRoot(
 )
 
 private enum class BrowserTab { ALL_AUDIO, FOLDERS }
+private enum class SourceFilter { ALL, LOCAL, USB }
+
+private fun isUsbAudioItem(item: LocalMp3Item): Boolean =
+    item.folderName.startsWith("USB", ignoreCase = true) ||
+        (item.absolutePath.startsWith("/storage/") && !item.absolutePath.contains("/emulated/")) ||
+        item.absolutePath.startsWith("/mnt/media_rw") ||
+        item.absolutePath.startsWith("/mnt/usb")
 
 private fun audioReadPermission(): String =
     if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
@@ -605,6 +622,8 @@ private fun formatFileSizeShort(bytes: Long): String {
 @Composable
 fun TvMp3BrowserOverlay(
     currentTrackCount: Int,
+    existingTrackUris: Set<String> = emptySet(),
+    existingTrackNames: Set<String> = emptySet(),
     onAddSelected: (List<SelectedAudioEntry>) -> Unit,
     onDismiss: () -> Unit,
 ) {
@@ -619,6 +638,8 @@ fun TvMp3BrowserOverlay(
     }
     var permissionRequestedOnce by remember { mutableStateOf(false) }
     var activeTab by remember { mutableStateOf(BrowserTab.ALL_AUDIO) }
+    var sourceFilter by remember { mutableStateOf(SourceFilter.ALL) }
+    var searchQuery by remember { mutableStateOf("") }
     var scanTrigger by remember { mutableIntStateOf(0) }
     var isScanning by remember { mutableStateOf(false) }
     var files by remember { mutableStateOf<List<LocalMp3Item>>(emptyList()) }
@@ -629,11 +650,62 @@ fun TvMp3BrowserOverlay(
     val selectedEntries = remember { mutableStateListOf<SelectedAudioEntry>() }
     val remainingSlots = (MAX_PLAYLIST_SIZE - currentTrackCount).coerceAtLeast(0)
     val selectedKeySet = selectedEntries.map { it.uri.toString() }.toSet()
-    val visibleAudioItems = if (activeTab == BrowserTab.FOLDERS) dirAudioFiles else files
-    val allVisibleSelected = visibleAudioItems.isNotEmpty() &&
-        visibleAudioItems.all { it.uri.toString() in selectedKeySet }
+
+    val isAlreadyInPlaylist: (LocalMp3Item) -> Boolean = { item ->
+        val uriKey = item.uri.toString().trim().lowercase(Locale.ROOT)
+        val nameKey = item.displayName.trim().lowercase(Locale.ROOT)
+        uriKey in existingTrackUris || nameKey in existingTrackNames
+    }
+
+    val usbCount = remember(files) { files.count { isUsbAudioItem(it) } }
+    val localCount = (files.size - usbCount).coerceAtLeast(0)
+    val queryNorm = searchQuery.trim().lowercase(Locale.ROOT)
+    val filteredAllFiles = remember(files, sourceFilter, queryNorm) {
+        files.filter { item ->
+            val matchesSource = when (sourceFilter) {
+                SourceFilter.ALL -> true
+                SourceFilter.LOCAL -> !isUsbAudioItem(item)
+                SourceFilter.USB -> isUsbAudioItem(item)
+            }
+            val matchesQuery = queryNorm.isEmpty() ||
+                item.displayName.lowercase(Locale.ROOT).contains(queryNorm) ||
+                item.folderName.lowercase(Locale.ROOT).contains(queryNorm)
+            matchesSource && matchesQuery
+        }
+    }
+
+    val visibleAudioItems = if (activeTab == BrowserTab.FOLDERS) dirAudioFiles else filteredAllFiles
+    val selectableVisibleItems = visibleAudioItems.filterNot(isAlreadyInPlaylist)
+    val allVisibleSelected = selectableVisibleItems.isNotEmpty() &&
+        selectableVisibleItems.all { it.uri.toString() in selectedKeySet }
 
     val initialFocus = remember { FocusRequester() }
+
+    // Automatically detect USB drive mount / unmount / scan completion
+    DisposableEffect(context, hasPermission) {
+        val receiver = object : BroadcastReceiver() {
+            override fun onReceive(ctx: Context?, intent: Intent?) {
+                if (hasPermission) {
+                    scanTrigger++
+                }
+            }
+        }
+        val filter = IntentFilter().apply {
+            addAction(Intent.ACTION_MEDIA_MOUNTED)
+            addAction(Intent.ACTION_MEDIA_UNMOUNTED)
+            addAction(Intent.ACTION_MEDIA_REMOVED)
+            addAction(Intent.ACTION_MEDIA_EJECT)
+            addAction(Intent.ACTION_MEDIA_BAD_REMOVAL)
+            addAction(Intent.ACTION_MEDIA_SCANNER_FINISHED)
+            addDataScheme("file")
+        }
+        runCatching {
+            ContextCompat.registerReceiver(context, receiver, filter, ContextCompat.RECEIVER_NOT_EXPORTED)
+        }
+        onDispose {
+            runCatching { context.unregisterReceiver(receiver) }
+        }
+    }
 
     val permissionLauncher = rememberLauncherForActivityResult(
         contract = ActivityResultContracts.RequestPermission(),
@@ -805,16 +877,16 @@ fun TvMp3BrowserOverlay(
                     Spacer(modifier = Modifier.width(4.dp))
                     Text(stringResource(R.string.tv_mp3_rescan), color = TextCyanLabel, fontWeight = FontWeight.Bold, fontSize = 12.sp, maxLines = 1)
                 }
-                val canToggleAll = hasPermission && !isScanning && visibleAudioItems.isNotEmpty() &&
+                val canToggleAll = hasPermission && !isScanning && selectableVisibleItems.isNotEmpty() &&
                     (allVisibleSelected || selectedEntries.size < remainingSlots)
                 OutlinedButton(
                     onClick = {
                         if (allVisibleSelected) {
-                            val visibleSet = visibleAudioItems.map { it.uri.toString() }.toSet()
+                            val visibleSet = selectableVisibleItems.map { it.uri.toString() }.toSet()
                             selectedEntries.removeAll { it.uri.toString() in visibleSet }
                         } else {
                             val existing = selectedEntries.map { it.uri.toString() }.toMutableSet()
-                            for (item in visibleAudioItems) {
+                            for (item in selectableVisibleItems) {
                                 if (selectedEntries.size >= remainingSlots) break
                                 val key = item.uri.toString()
                                 if (existing.add(key)) {
@@ -858,6 +930,85 @@ fun TvMp3BrowserOverlay(
                         maxLines = 1,
                     )
                 }
+            }
+
+            if (hasPermission && activeTab == BrowserTab.ALL_AUDIO) {
+                Spacer(modifier = Modifier.height(gapSm))
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.spacedBy(6.dp),
+                ) {
+                    listOf(
+                        Triple(SourceFilter.ALL, R.string.tv_mp3_filter_all, files.size),
+                        Triple(SourceFilter.LOCAL, R.string.tv_mp3_filter_local, localCount),
+                        Triple(SourceFilter.USB, R.string.tv_mp3_filter_usb, usbCount),
+                    ).forEach { (filter, labelRes, count) ->
+                        val active = sourceFilter == filter
+                        Box(
+                            modifier = Modifier
+                                .weight(1f)
+                                .height(48.dp)
+                                .tvFocusHighlight(RoundedCornerShape(10.dp))
+                                .clip(RoundedCornerShape(10.dp))
+                                .background(if (active) Color(0xFF1A438A) else Color(0xFF0A1D47))
+                                .border(1.dp, HudBorderCyan.copy(alpha = 0.45f), RoundedCornerShape(10.dp))
+                                .clickable { sourceFilter = filter }
+                                .testTag("tv_mp3_filter_${filter.name.lowercase(Locale.ROOT)}"),
+                            contentAlignment = Alignment.Center,
+                        ) {
+                            Text(
+                                text = stringResource(labelRes, count),
+                                color = if (active) GoldRank else TextMutedBlue,
+                                fontWeight = FontWeight.Bold,
+                                fontSize = 11.sp,
+                                maxLines = 1,
+                                overflow = TextOverflow.Ellipsis,
+                            )
+                        }
+                    }
+                }
+                Spacer(modifier = Modifier.height(gapSm))
+                OutlinedTextField(
+                    value = searchQuery,
+                    onValueChange = { searchQuery = it },
+                    placeholder = {
+                        Text(
+                            text = stringResource(R.string.tv_mp3_search_hint),
+                            color = TextMutedBlue.copy(alpha = 0.6f),
+                            fontSize = 12.sp,
+                            maxLines = 1,
+                        )
+                    },
+                    leadingIcon = {
+                        Icon(Icons.Filled.Search, contentDescription = null, tint = TextCyanLabel, modifier = Modifier.size(18.dp))
+                    },
+                    trailingIcon = {
+                        if (searchQuery.isNotEmpty()) {
+                            IconButton(
+                                onClick = { searchQuery = "" },
+                                modifier = Modifier.tvFocusHighlight(CircleShape),
+                            ) {
+                                Icon(Icons.Filled.Close, contentDescription = stringResource(R.string.tv_keypad_clear), tint = TextMutedBlue)
+                            }
+                        }
+                    },
+                    singleLine = true,
+                    keyboardOptions = KeyboardOptions(imeAction = ImeAction.Search),
+                    keyboardActions = KeyboardActions(onSearch = {}),
+                    shape = RoundedCornerShape(10.dp),
+                    colors = OutlinedTextFieldDefaults.colors(
+                        focusedBorderColor = HudBorderBright,
+                        unfocusedBorderColor = HudBorderCyan.copy(alpha = 0.45f),
+                        focusedTextColor = TextWhiteDigit,
+                        unfocusedTextColor = TextWhiteDigit,
+                        focusedContainerColor = Color(0xFF0A1D47),
+                        unfocusedContainerColor = Color(0xFF0A1D47),
+                        cursorColor = TextCyanLabel,
+                    ),
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .testTag("tv_mp3_search_input"),
+                )
             }
 
             Spacer(modifier = Modifier.height(gapMd))
@@ -987,12 +1138,15 @@ fun TvMp3BrowserOverlay(
                             itemsIndexed(dirAudioFiles, key = { _, item -> item.uri.toString() }) { idx, item ->
                                 val itemKey = item.uri.toString()
                                 val isSelected = itemKey in selectedKeySet
+                                val inPlaylist = isAlreadyInPlaylist(item)
                                 AudioFileSelectableRow(
                                     item = item,
                                     isSelected = isSelected,
+                                    alreadyInPlaylist = inPlaylist,
                                     canSelectMore = selectedEntries.size < remainingSlots,
                                     testTag = "tv_folder_audio_$idx",
                                     onToggle = {
+                                        if (inPlaylist) return@AudioFileSelectableRow
                                         if (isSelected) {
                                             selectedEntries.removeAll { it.uri.toString() == itemKey }
                                         } else if (selectedEntries.size < remainingSlots) {
@@ -1004,7 +1158,7 @@ fun TvMp3BrowserOverlay(
                         }
                     }
                 }
-                files.isEmpty() -> {
+                filteredAllFiles.isEmpty() -> {
                     Box(
                         modifier = Modifier
                             .fillMaxWidth()
@@ -1017,7 +1171,9 @@ fun TvMp3BrowserOverlay(
                         contentAlignment = Alignment.Center,
                     ) {
                         Text(
-                            text = stringResource(R.string.tv_mp3_empty_hint),
+                            text = stringResource(
+                                if (files.isEmpty()) R.string.tv_mp3_empty_hint else R.string.tv_mp3_filter_empty,
+                            ),
                             color = TextMutedBlue,
                             textAlign = TextAlign.Center,
                             fontSize = 12.sp,
@@ -1033,16 +1189,19 @@ fun TvMp3BrowserOverlay(
                             .heightIn(max = if (isCompact) 320.dp else 280.dp),
                         verticalArrangement = Arrangement.spacedBy(6.dp),
                     ) {
-                        itemsIndexed(files, key = { _, item -> item.uri.toString() }) { idx, item ->
+                        itemsIndexed(filteredAllFiles, key = { _, item -> item.uri.toString() }) { idx, item ->
                             val itemKey = item.uri.toString()
                             val isSelected = itemKey in selectedKeySet
+                            val inPlaylist = isAlreadyInPlaylist(item)
                             AudioFileSelectableRow(
                                 item = item,
                                 isSelected = isSelected,
+                                alreadyInPlaylist = inPlaylist,
                                 canSelectMore = selectedEntries.size < remainingSlots,
                                 testTag = "tv_mp3_item_$idx",
                                 modifier = if (idx == 0) Modifier.focusRequester(initialFocus) else Modifier,
                                 onToggle = {
+                                    if (inPlaylist) return@AudioFileSelectableRow
                                     if (isSelected) {
                                         selectedEntries.removeAll { it.uri.toString() == itemKey }
                                     } else if (selectedEntries.size < remainingSlots) {
@@ -1173,12 +1332,13 @@ private fun FolderRow(
 private fun AudioFileSelectableRow(
     item: LocalMp3Item,
     isSelected: Boolean,
+    alreadyInPlaylist: Boolean = false,
     canSelectMore: Boolean,
     testTag: String,
     onToggle: () -> Unit,
     modifier: Modifier = Modifier,
 ) {
-    val enabled = isSelected || canSelectMore
+    val enabled = !alreadyInPlaylist && (isSelected || canSelectMore)
     val formatBadge = item.displayName.substringAfterLast('.', "AUDIO").uppercase(Locale.ROOT).take(4)
     val metaParts = listOf(
         formatBadge,
@@ -1192,7 +1352,13 @@ private fun AudioFileSelectableRow(
             .fillMaxWidth()
             .tvFocusHighlight(RoundedCornerShape(10.dp))
             .clip(RoundedCornerShape(10.dp))
-            .background(if (isSelected) Color(0xFF194284) else Color(0xFF0A1D47))
+            .background(
+                when {
+                    isSelected -> Color(0xFF194284)
+                    alreadyInPlaylist -> Color(0xFF0A1634)
+                    else -> Color(0xFF0A1D47)
+                },
+            )
             .border(1.dp, HudBorderCyan.copy(alpha = 0.45f), RoundedCornerShape(10.dp))
             .clickable(enabled = enabled, onClick = onToggle)
             .padding(horizontal = 12.dp, vertical = 8.dp)
@@ -1204,10 +1370,20 @@ private fun AudioFileSelectableRow(
             modifier = Modifier
                 .size(26.dp)
                 .clip(CircleShape)
-                .background(if (isSelected) SuccessGreen else Color(0xFF142D61))
+                .background(
+                    when {
+                        isSelected -> SuccessGreen
+                        alreadyInPlaylist -> GoldRank.copy(alpha = 0.22f)
+                        else -> Color(0xFF142D61)
+                    },
+                )
                 .border(
                     1.dp,
-                    if (isSelected) SuccessGreen else HudBorderCyan.copy(alpha = 0.6f),
+                    when {
+                        isSelected -> SuccessGreen
+                        alreadyInPlaylist -> GoldRank.copy(alpha = 0.7f)
+                        else -> HudBorderCyan.copy(alpha = 0.6f)
+                    },
                     CircleShape,
                 ),
             contentAlignment = Alignment.Center,
@@ -1221,9 +1397,9 @@ private fun AudioFileSelectableRow(
                 )
             } else {
                 Icon(
-                    imageVector = Icons.Filled.MusicNote,
+                    imageVector = if (alreadyInPlaylist) Icons.Filled.Check else Icons.Filled.MusicNote,
                     contentDescription = null,
-                    tint = TextCyanLabel,
+                    tint = if (alreadyInPlaylist) GoldRank else TextCyanLabel,
                     modifier = Modifier.size(14.dp),
                 )
             }
@@ -1231,7 +1407,11 @@ private fun AudioFileSelectableRow(
         Column(modifier = Modifier.weight(1f)) {
             Text(
                 text = item.displayName,
-                color = if (isSelected) SuccessGreen else TextWhiteDigit,
+                color = when {
+                    isSelected -> SuccessGreen
+                    alreadyInPlaylist -> TextMutedBlue.copy(alpha = 0.7f)
+                    else -> TextWhiteDigit
+                },
                 fontWeight = FontWeight.Bold,
                 fontSize = 13.sp,
                 maxLines = 1,
@@ -1244,6 +1424,20 @@ private fun AudioFileSelectableRow(
                 fontSize = 10.sp,
                 maxLines = 1,
                 overflow = TextOverflow.Ellipsis,
+            )
+        }
+        if (alreadyInPlaylist) {
+            Text(
+                text = stringResource(R.string.tv_mp3_already_added_badge),
+                color = GoldRank,
+                fontFamily = JetBrainsMonoFontFamily,
+                fontWeight = FontWeight.Bold,
+                fontSize = 9.sp,
+                maxLines = 1,
+                modifier = Modifier
+                    .clip(RoundedCornerShape(6.dp))
+                    .background(GoldRank.copy(alpha = 0.16f))
+                    .padding(horizontal = 6.dp, vertical = 2.dp),
             )
         }
     }

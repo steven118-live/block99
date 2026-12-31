@@ -258,4 +258,24 @@ Place MP3, AAC, WAV, M4A, OGG, or FLAC files in Music, Download, or USB, then ta
     <string name="playlist_shuffle_on">Playback: Shuffle</string>
     <string name="playlist_repeat_badge_shuffle">SHUFFLE</string>
     <string name="playlist_current_shuffle">Current track • Shuffle</string>
+
+    <!-- Audio Enhancements (1-7) -->
+    <string name="tv_mp3_filter_all">All (%1$d)</string>
+    <string name="tv_mp3_filter_local">Local (%1$d)</string>
+    <string name="tv_mp3_filter_usb">USB (%1$d)</string>
+    <string name="tv_mp3_search_hint">Search song or folder…</string>
+    <string name="tv_mp3_filter_empty">No matching audio files.</string>
+    <string name="tv_mp3_already_added_badge">IN LIST</string>
+    <string name="notice_added_with_duplicates">Added %1$d tracks (%2$d duplicate(s) skipped).</string>
+    <string name="notice_all_duplicates">All %1$d selected track(s) are already in the playlist.</string>
+    <string name="notice_cleaned_unavailable">Removed %1$d unavailable track(s).</string>
+    <string name="playlist_clean_unavailable">Remove Unavailable (%1$d)</string>
+    <string name="playlist_track_unavailable_badge">UNAVAILABLE</string>
+    <string name="music_unavailable_warning">%1$d track(s) unavailable (USB unplugged or deleted)</string>
+    <string name="music_volume_label">Music Vol</string>
+    <string name="sfx_volume_label">SFX Vol</string>
+    <string name="cd_prev_track">Previous track</string>
+    <string name="cd_next_track">Next track</string>
+    <string name="cd_volume_down">Decrease %1$s</string>
+    <string name="cd_volume_up">Increase %1$s</string>
 </resources>

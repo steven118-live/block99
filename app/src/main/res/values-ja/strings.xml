@@ -258,4 +258,24 @@ MP3 / AAC / WAV / M4A / OGG / FLAC を配置してから「再スキャン」を
     <string name="playlist_shuffle_on">再生モード：シャッフル</string>
     <string name="playlist_repeat_badge_shuffle">ランダム</string>
     <string name="playlist_current_shuffle">再生中 • シャッフル</string>
+
+    <!-- Audio Enhancements (1-7) -->
+    <string name="tv_mp3_filter_all">すべて (%1$d)</string>
+    <string name="tv_mp3_filter_local">本体 (%1$d)</string>
+    <string name="tv_mp3_filter_usb">USB (%1$d)</string>
+    <string name="tv_mp3_search_hint">曲名・フォルダを検索…</string>
+    <string name="tv_mp3_filter_empty">一致する音楽ファイルが見つかりません。</string>
+    <string name="tv_mp3_already_added_badge">追加済み</string>
+    <string name="notice_added_with_duplicates">%1$d 曲追加（重複 %2$d 曲をスキップ）。</string>
+    <string name="notice_all_duplicates">選択した %1$d 曲はすでにリストにあります。</string>
+    <string name="notice_cleaned_unavailable">再生不可の %1$d 曲を削除しました。</string>
+    <string name="playlist_clean_unavailable">再生不可の曲を一括削除 (%1$d)</string>
+    <string name="playlist_track_unavailable_badge">再生不可</string>
+    <string name="music_unavailable_warning">%1$d 曲が読み込めません（USB未接続または削除済み）</string>
+    <string name="music_volume_label">BGM音量</string>
+    <string name="sfx_volume_label">効果音音量</string>
+    <string name="cd_prev_track">前の曲</string>
+    <string name="cd_next_track">次の曲</string>
+    <string name="cd_volume_down">%1$sを下げる</string>
+    <string name="cd_volume_up">%1$sを上げる</string>
 </resources>
