@@ -9,6 +9,7 @@ import kotlinx.coroutines.withContext
 import org.json.JSONArray
 import org.json.JSONObject
 import java.io.File
+import java.util.Locale
 import java.util.UUID
 
 const val MAX_PLAYLIST_SIZE = 50
@@ -37,11 +38,24 @@ val SUPPORTED_AUDIO_MIME_TYPES = arrayOf(
     "audio/*",
 )
 
+private val UNSUPPORTED_AUDIO_EXTENSIONS = setOf(
+    "m3u", "m3u8", "pls", "asx", "wpl", "cue", "xspf", "ram", "smil",
+    "mid", "midi", "kar", "rmi",
+    "lrc", "nfo", "txt", "xml", "json", "jpg", "jpeg", "png", "webp", "bmp", "gif",
+    "pdf", "zip", "rar", "7z", "apk", "exe", "bat", "sh", "db", "ini", "cfg", "url", "lnk",
+)
+
+private val UNSUPPORTED_AUDIO_MIME_SUBSTRINGS = listOf(
+    "mpegurl", "scpls", "playlist", "m3u", "pls", "midi", "xspf", "asx", "wpl",
+)
+
 fun isSupportedAudioFile(displayName: String, mimeType: String): Boolean {
-    val ext = displayName.substringAfterLast('.', "").lowercase()
+    val cleanName = displayName.trim()
+    val ext = cleanName.substringAfterLast('.', "").lowercase(Locale.ROOT)
+    if (ext in UNSUPPORTED_AUDIO_EXTENSIONS) return false
     if (ext in SUPPORTED_AUDIO_EXTENSIONS) return true
-    val mime = mimeType.lowercase()
-    return mime.startsWith("audio/") && !mime.contains("midi")
+    val mime = mimeType.trim().lowercase(Locale.ROOT)
+    return mime.startsWith("audio/") && UNSUPPORTED_AUDIO_MIME_SUBSTRINGS.none { it in mime }
 }
 
 private fun resolveAudioExtension(displayName: String, mimeType: String): String {

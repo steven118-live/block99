@@ -12,6 +12,7 @@ import android.os.Build
 import android.os.Environment
 import android.os.storage.StorageManager
 import android.provider.MediaStore
+import android.view.inputmethod.InputMethodManager
 import androidx.activity.compose.BackHandler
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
@@ -70,12 +71,14 @@ import androidx.compose.runtime.mutableStateListOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
+import androidx.compose.runtime.withFrameNanos
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.focus.FocusDirection
 import androidx.compose.ui.focus.FocusRequester
 import androidx.compose.ui.focus.focusRequester
+import androidx.compose.ui.focus.onFocusChanged
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.input.key.Key
@@ -86,7 +89,9 @@ import androidx.compose.ui.input.key.type
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalFocusManager
 import androidx.compose.ui.platform.LocalSoftwareKeyboardController
+import androidx.compose.ui.platform.LocalView
 import androidx.compose.ui.platform.testTag
+import kotlinx.coroutines.delay
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.ImeAction
@@ -283,6 +288,16 @@ private fun extractVolumeRootFromPath(path: String): String? {
     }
 }
 
+private fun normalizeStoragePath(path: String): String {
+    val trimmed = path.trim().trimEnd('/')
+    return when {
+        trimmed.startsWith("/sdcard/") -> "/storage/emulated/0/" + trimmed.removePrefix("/sdcard/")
+        trimmed == "/sdcard" -> "/storage/emulated/0"
+        trimmed.startsWith("/mnt/media_rw/") -> "/storage/" + trimmed.removePrefix("/mnt/media_rw/")
+        else -> trimmed
+    }
+}
+
 @Suppress("DEPRECATION")
 private fun buildMediaStoreAudioSelection(includeDataColumn: Boolean): String {
     val dataCol = MediaStore.MediaColumns.DATA
@@ -338,6 +353,7 @@ private suspend fun scanLocalMp3Files(
         listOf("external")
     }
 
+    @Suppress("DEPRECATION")
     val audioProjection = arrayOf(
         MediaStore.MediaColumns._ID,
         MediaStore.MediaColumns.DISPLAY_NAME,
@@ -345,25 +361,54 @@ private suspend fun scanLocalMp3Files(
         MediaStore.MediaColumns.SIZE,
         MediaStore.Audio.AudioColumns.DURATION,
         MediaStore.MediaColumns.MIME_TYPE,
-        @Suppress("DEPRECATION")
         MediaStore.MediaColumns.DATA,
         if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) {
             MediaStore.MediaColumns.RELATIVE_PATH
         } else {
-            @Suppress("DEPRECATION")
             MediaStore.MediaColumns.DATA
         },
+    )
+
+    // MediaStore.Files does NOT guarantee AudioColumns.DURATION exists on all Android TV ROMs,
+    // so querying Files with DURATION can throw IllegalArgumentException and silently drop MP3 files.
+    @Suppress("DEPRECATION")
+    val filesProjection = arrayOf(
+        MediaStore.MediaColumns._ID,
+        MediaStore.MediaColumns.DISPLAY_NAME,
+        MediaStore.MediaColumns.TITLE,
+        MediaStore.MediaColumns.SIZE,
+        MediaStore.MediaColumns.MIME_TYPE,
+        MediaStore.MediaColumns.DATA,
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) {
+            MediaStore.MediaColumns.RELATIVE_PATH
+        } else {
+            MediaStore.MediaColumns.DATA
+        },
+    )
+
+    @Suppress("DEPRECATION")
+    val minimalProjection = arrayOf(
+        MediaStore.MediaColumns._ID,
+        MediaStore.MediaColumns.DISPLAY_NAME,
+        MediaStore.MediaColumns.SIZE,
+        MediaStore.MediaColumns.MIME_TYPE,
+        MediaStore.MediaColumns.DATA,
     )
 
     val filesSelection = buildMediaStoreAudioSelection(includeDataColumn = false)
     val filesSelectionWithData = buildMediaStoreAudioSelection(includeDataColumn = true)
 
-    fun queryCollection(collection: Uri, volumeName: String, selection: String?): Boolean {
+    fun queryCollection(
+        collection: Uri,
+        volumeName: String,
+        projection: Array<String>,
+        selection: String?,
+    ): Boolean {
         var succeeded = false
         try {
             context.contentResolver.query(
                 collection,
-                audioProjection,
+                projection,
                 selection,
                 null,
                 null,
@@ -386,10 +431,15 @@ private suspend fun scanLocalMp3Files(
                 while (cursor.moveToNext()) {
                     val id = if (idCol >= 0) cursor.getLong(idCol) else continue
                     val dataPath = (if (dataCol >= 0) cursor.getString(dataCol) else null).orEmpty()
-                    val rawName = (if (nameCol >= 0) cursor.getString(nameCol) else null)?.takeIf { it.isNotBlank() }
-                        ?: dataPath.takeIf { it.isNotBlank() }?.let { File(it).name }?.takeIf { it.isNotBlank() }
-                        ?: (if (titleCol >= 0) cursor.getString(titleCol) else null)?.takeIf { it.isNotBlank() }
-                        ?: continue
+                    val dataFileName = dataPath.takeIf { it.isNotBlank() }?.let { File(it).name }?.takeIf { it.isNotBlank() }
+                    val displayColName = (if (nameCol >= 0) cursor.getString(nameCol) else null)?.takeIf { it.isNotBlank() }
+                    val rawName = when {
+                        displayColName != null && '.' in displayColName -> displayColName
+                        dataFileName != null && '.' in dataFileName -> dataFileName
+                        displayColName != null -> displayColName
+                        dataFileName != null -> dataFileName
+                        else -> (if (titleCol >= 0) cursor.getString(titleCol) else null)?.takeIf { it.isNotBlank() } ?: continue
+                    }
                     val mime = (if (mimeCol >= 0) cursor.getString(mimeCol) else null)?.lowercase(Locale.ROOT).orEmpty()
                     val size = if (sizeCol >= 0) cursor.getLong(sizeCol) else 0L
                     if (size < 0L || !isSupportedAudioFile(rawName, mime)) continue
@@ -461,17 +511,22 @@ private suspend fun scanLocalMp3Files(
             MediaStore.Audio.Media.EXTERNAL_CONTENT_URI
         }
         // First query Audio table (no IS_MUSIC filter so ringtones/podcasts/USB clips are included)
-        queryCollection(audioCollection, volName, selection = null)
+        if (!queryCollection(audioCollection, volName, audioProjection, selection = null)) {
+            queryCollection(audioCollection, volName, minimalProjection, selection = null)
+        }
 
-        // Second query Files table to catch USB audio files indexed outside the Audio table
+        // Second query Files table WITHOUT DURATION column to catch USB audio files indexed outside Audio table
         // (common on FAT32/exFAT/NTFS USB drives and Android TV MediaScanner)
         val filesCollection = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) {
             MediaStore.Files.getContentUri(volName)
         } else {
             MediaStore.Files.getContentUri("external")
         }
-        if (!queryCollection(filesCollection, volName, selection = filesSelectionWithData)) {
-            queryCollection(filesCollection, volName, selection = filesSelection)
+        val filesOk = queryCollection(filesCollection, volName, filesProjection, selection = filesSelectionWithData) ||
+            queryCollection(filesCollection, volName, filesProjection, selection = filesSelection) ||
+            queryCollection(filesCollection, volName, minimalProjection, selection = filesSelectionWithData)
+        if (!filesOk) {
+            queryCollection(filesCollection, volName, minimalProjection, selection = null)
         }
     }
 
@@ -510,7 +565,7 @@ private suspend fun scanLocalMp3Files(
                 if (visitedCanonical.add(key)) {
                     queue.addLast(entry to (depth + 1))
                 }
-            } else if (entry.isFile && entry.length() > 0L && isSupportedAudioFile(name, "")) {
+            } else if (entry.isFile && isSupportedAudioFile(name, "")) {
                 val volRoot = extractVolumeRootFromPath(entry.absolutePath)
                 val isRemovableVol = volRoot != null && !volRoot.contains("/emulated/")
                 val folderLabel = if (isRemovableVol) "USB/${dir.name}" else dir.name
@@ -519,7 +574,7 @@ private suspend fun scanLocalMp3Files(
                         uri = Uri.fromFile(entry),
                         displayName = name,
                         folderName = folderLabel,
-                        sizeBytes = entry.length(),
+                        sizeBytes = entry.length().coerceAtLeast(0L),
                         durationMs = 0L,
                         absolutePath = entry.absolutePath,
                     ),
@@ -540,19 +595,19 @@ private fun listDirectoryContents(
     val audioByKey = linkedMapOf<String, LocalMp3Item>()
     val dirKey = safeCanonicalPath(dir)
 
-    // 1. Direct filesystem listing (do NOT drop entries via canRead(), which gives false negatives on some USB FUSE mounts)
+    // 1. Direct filesystem listing (do NOT drop entries via canRead() or length() == 0L, which give false negatives on some USB FUSE mounts)
     try {
         dir.listFiles()?.forEach { entry ->
             if (entry.name.startsWith(".")) return@forEach
             if (entry.isDirectory) {
                 subDirsByKey[safeCanonicalPath(entry)] = entry
-            } else if (entry.isFile && entry.length() > 0L && isSupportedAudioFile(entry.name, "")) {
-                val normKey = entry.absolutePath.trim().lowercase(Locale.ROOT)
+            } else if (entry.isFile && isSupportedAudioFile(entry.name, "")) {
+                val normKey = normalizeStoragePath(entry.absolutePath).lowercase(Locale.ROOT)
                 audioByKey[normKey] = LocalMp3Item(
                     uri = Uri.fromFile(entry),
                     displayName = entry.name,
                     folderName = dir.name,
-                    sizeBytes = entry.length(),
+                    sizeBytes = entry.length().coerceAtLeast(0L),
                     durationMs = 0L,
                     absolutePath = entry.absolutePath,
                 )
@@ -564,16 +619,27 @@ private fun listDirectoryContents(
     // 2. Merge MediaStore-indexed audio entries located inside this folder or its subfolders
     // so Android 11-16 Scoped Storage USB music files ALWAYS show up in Folder Browser.
     val dirAbsKey = dir.absolutePath.trimEnd('/')
-    val candidateDirKeys = listOf(dirKey, dirAbsKey).distinct()
+    val candidateDirKeys = listOf(
+        dirKey,
+        dirAbsKey,
+        normalizeStoragePath(dirKey),
+        normalizeStoragePath(dirAbsKey),
+    ).distinct()
     for (item in allIndexedAudio) {
         val rawPath = item.absolutePath
         if (rawPath.isBlank()) continue
-        val normPath = rawPath.trimEnd('/')
+        val normPath = normalizeStoragePath(rawPath)
+        val rawTrimmed = rawPath.trimEnd('/')
         val parentFile = File(normPath).parentFile
         val parentPath = parentFile?.absolutePath?.trimEnd('/').orEmpty()
+        val parentNorm = normalizeStoragePath(parentPath)
         val parentCanonical = parentFile?.let { safeCanonicalPath(it) }.orEmpty()
+        val rawParentPath = File(rawTrimmed).parentFile?.absolutePath?.trimEnd('/').orEmpty()
         val isDirectChild = candidateDirKeys.any { key ->
-            parentPath.equals(key, ignoreCase = true) || parentCanonical.equals(key, ignoreCase = true)
+            parentPath.equals(key, ignoreCase = true) ||
+                parentNorm.equals(key, ignoreCase = true) ||
+                parentCanonical.equals(key, ignoreCase = true) ||
+                rawParentPath.equals(key, ignoreCase = true)
         }
         if (isDirectChild) {
             val normKey = normPath.lowercase(Locale.ROOT)
@@ -636,9 +702,11 @@ fun TvMp3BrowserOverlay(
     onDismiss: () -> Unit,
 ) {
     val context = LocalContext.current
+    val hostView = LocalView.current
     val isTv = remember(context) { isTelevisionDevice(context) }
     val searchFocusManager = LocalFocusManager.current
     val searchKeyboardController = LocalSoftwareKeyboardController.current
+    val imm = remember(context) { context.getSystemService(Context.INPUT_METHOD_SERVICE) as? InputMethodManager }
     val searchTriggerFocus = remember { FocusRequester() }
     val searchInputFocus = remember { FocusRequester() }
     var isSearchEditing by remember { mutableStateOf(false) }
@@ -656,8 +724,15 @@ fun TvMp3BrowserOverlay(
 
     LaunchedEffect(isSearchEditing) {
         if (isSearchEditing) {
+            // Wait one frame so OutlinedTextField attaches its InputConnection on Android TV
+            withFrameNanos { }
             runCatching { searchInputFocus.requestFocus() }
             searchKeyboardController?.show()
+            delay(80L)
+            if (isSearchEditing) {
+                searchKeyboardController?.show()
+                runCatching { imm?.showSoftInput(hostView, InputMethodManager.SHOW_IMPLICIT) }
+            }
         }
     }
     LaunchedEffect(restoreSearchTriggerFocus) {
@@ -1100,6 +1175,12 @@ fun TvMp3BrowserOverlay(
                         modifier = Modifier
                             .fillMaxWidth()
                             .focusRequester(searchInputFocus)
+                            .onFocusChanged { focusState ->
+                                if (isTv && isSearchEditing && focusState.isFocused) {
+                                    searchKeyboardController?.show()
+                                    runCatching { imm?.showSoftInput(hostView, InputMethodManager.SHOW_IMPLICIT) }
+                                }
+                            }
                             .onPreviewKeyEvent { keyEvent ->
                                 if (keyEvent.type != KeyEventType.KeyDown) {
                                     false
@@ -1254,7 +1335,7 @@ fun TvMp3BrowserOverlay(
                                     onClick = { currentDir = folder },
                                 )
                             }
-                            itemsIndexed(dirAudioFiles, key = { _, item -> item.uri.toString() }) { idx, item ->
+                            itemsIndexed(dirAudioFiles, key = { idx, item -> "${item.uri}|${item.absolutePath}|$idx" }) { idx, item ->
                                 val itemKey = item.uri.toString()
                                 val isSelected = itemKey in selectedKeySet
                                 val inPlaylist = isAlreadyInPlaylist(item)
@@ -1308,7 +1389,7 @@ fun TvMp3BrowserOverlay(
                             .heightIn(max = if (isCompact) 320.dp else 280.dp),
                         verticalArrangement = Arrangement.spacedBy(6.dp),
                     ) {
-                        itemsIndexed(filteredAllFiles, key = { _, item -> item.uri.toString() }) { idx, item ->
+                        itemsIndexed(filteredAllFiles, key = { idx, item -> "${item.uri}|${item.absolutePath}|$idx" }) { idx, item ->
                             val itemKey = item.uri.toString()
                             val isSelected = itemKey in selectedKeySet
                             val inPlaylist = isAlreadyInPlaylist(item)

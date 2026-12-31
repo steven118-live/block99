@@ -6,6 +6,7 @@ import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.focusGroup
+import androidx.compose.foundation.focusable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.BoxWithConstraints
@@ -90,6 +91,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.focus.FocusDirection
 import androidx.compose.ui.focus.FocusRequester
+import androidx.compose.ui.focus.focusProperties
 import androidx.compose.ui.focus.focusRequester
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
@@ -1868,6 +1870,8 @@ private fun VolumeStepperRow(
 ) {
     val clamped = volume.coerceIn(0f, 1f)
     val percent = (clamped * 100f).roundToInt()
+    val volContext = LocalContext.current
+    val volIsTv = remember(volContext) { isTelevisionDevice(volContext) }
     Row(
         modifier = Modifier
             .fillMaxWidth()
@@ -1893,6 +1897,7 @@ private fun VolumeStepperRow(
                     }
                 }
             }
+            .then(if (volIsTv) Modifier.focusable() else Modifier)
             .padding(horizontal = 10.dp)
             .testTag("${testTagPrefix}_row"),
         verticalAlignment = Alignment.CenterVertically,
@@ -1941,7 +1946,13 @@ private fun VolumeStepperRow(
             modifier = Modifier
                 .minimumInteractiveComponentSize()
                 .size(28.dp)
-                .tvFocusHighlight(CircleShape)
+                .then(
+                    if (volIsTv) {
+                        Modifier.focusProperties { canFocus = false }
+                    } else {
+                        Modifier.tvFocusHighlight(CircleShape)
+                    },
+                )
                 .clip(CircleShape)
                 .background(Color(0xFF132A5C))
                 .border(1.dp, HudBorderCyan.copy(alpha = 0.45f), CircleShape)
@@ -1960,7 +1971,13 @@ private fun VolumeStepperRow(
             modifier = Modifier
                 .minimumInteractiveComponentSize()
                 .size(28.dp)
-                .tvFocusHighlight(CircleShape)
+                .then(
+                    if (volIsTv) {
+                        Modifier.focusProperties { canFocus = false }
+                    } else {
+                        Modifier.tvFocusHighlight(CircleShape)
+                    },
+                )
                 .clip(CircleShape)
                 .background(Color(0xFF132A5C))
                 .border(1.dp, HudBorderCyan.copy(alpha = 0.45f), CircleShape)
@@ -1994,6 +2011,8 @@ private fun CustomMusicCard(
     onNextTrack: () -> Unit = {},
 ) {
     val activePlaylist = useCustomPlaylist && playlistCount > 0
+    val musicContext = LocalContext.current
+    val musicIsTv = remember(musicContext) { isTelevisionDevice(musicContext) }
     Column(
         modifier = Modifier
             .fillMaxWidth()
@@ -2010,6 +2029,7 @@ private fun CustomMusicCard(
         Row(
             modifier = Modifier
                 .fillMaxWidth()
+                .heightIn(min = 48.dp)
                 .tvFocusHighlight(RoundedCornerShape(10.dp))
                 .clickable { onToggleUsePlaylist(!useCustomPlaylist) }
                 .testTag("music_source_switch_row"),
@@ -2082,10 +2102,31 @@ private fun CustomMusicCard(
             Row(
                 modifier = Modifier
                     .fillMaxWidth()
+                    .height(48.dp)
+                    .tvFocusHighlight(RoundedCornerShape(8.dp))
                     .clip(RoundedCornerShape(8.dp))
                     .background(Color(0xFF0A1D47))
-                    .border(1.dp, HudBorderCyan.copy(alpha = 0.35f), RoundedCornerShape(8.dp))
-                    .padding(horizontal = 6.dp, vertical = 2.dp),
+                    .border(1.dp, HudBorderCyan.copy(alpha = 0.45f), RoundedCornerShape(8.dp))
+                    .onPreviewKeyEvent { keyEvent ->
+                        if (keyEvent.type != KeyEventType.KeyDown || !musicIsTv) {
+                            false
+                        } else {
+                            when (keyEvent.key) {
+                                Key.DirectionLeft -> {
+                                    onPrevTrack()
+                                    true
+                                }
+                                Key.DirectionRight, Key.DirectionCenter, Key.Enter, Key.NumPadEnter -> {
+                                    onNextTrack()
+                                    true
+                                }
+                                else -> false
+                            }
+                        }
+                    }
+                    .then(if (musicIsTv) Modifier.focusable() else Modifier)
+                    .padding(horizontal = 8.dp)
+                    .testTag("music_now_playing_row"),
                 verticalAlignment = Alignment.CenterVertically,
                 horizontalArrangement = Arrangement.spacedBy(4.dp),
             ) {
@@ -2093,7 +2134,7 @@ private fun CustomMusicCard(
                     imageVector = Icons.Filled.MusicNote,
                     contentDescription = null,
                     tint = GoldRank,
-                    modifier = Modifier.size(14.dp),
+                    modifier = Modifier.size(16.dp),
                 )
                 Text(
                     text = currentTrackName.ifBlank { "—" },
@@ -2108,7 +2149,13 @@ private fun CustomMusicCard(
                     modifier = Modifier
                         .minimumInteractiveComponentSize()
                         .size(30.dp)
-                        .tvFocusHighlight(CircleShape)
+                        .then(
+                            if (musicIsTv) {
+                                Modifier.focusProperties { canFocus = false }
+                            } else {
+                                Modifier.tvFocusHighlight(CircleShape)
+                            },
+                        )
                         .clip(CircleShape)
                         .clickable(onClick = onPrevTrack)
                         .testTag("music_prev_track_button"),
@@ -2125,7 +2172,13 @@ private fun CustomMusicCard(
                     modifier = Modifier
                         .minimumInteractiveComponentSize()
                         .size(30.dp)
-                        .tvFocusHighlight(CircleShape)
+                        .then(
+                            if (musicIsTv) {
+                                Modifier.focusProperties { canFocus = false }
+                            } else {
+                                Modifier.tvFocusHighlight(CircleShape)
+                            },
+                        )
                         .clip(CircleShape)
                         .clickable(onClick = onNextTrack)
                         .testTag("music_next_track_button"),
