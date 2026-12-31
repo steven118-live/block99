@@ -7,6 +7,7 @@ import android.content.pm.PackageManager
 import android.net.Uri
 import android.os.Build
 import android.os.Environment
+import android.os.storage.StorageManager
 import android.provider.MediaStore
 import androidx.activity.compose.BackHandler
 import androidx.activity.compose.rememberLauncherForActivityResult
@@ -78,6 +79,7 @@ import androidx.compose.ui.unit.sp
 import androidx.core.content.ContextCompat
 import com.example.R
 import com.example.data.MAX_PLAYLIST_SIZE
+import com.example.data.SUPPORTED_AUDIO_EXTENSIONS
 import com.example.data.SelectedAudioEntry
 import com.example.data.isSupportedAudioFile
 import com.example.ui.theme.ChakraPetchFontFamily
@@ -104,6 +106,13 @@ data class LocalMp3Item(
     val folderName: String,
     val sizeBytes: Long,
     val durationMs: Long,
+    val absolutePath: String = "",
+)
+
+private data class StorageRoot(
+    val file: File,
+    val label: String,
+    val isRemovable: Boolean,
 )
 
 private enum class BrowserTab { ALL_AUDIO, FOLDERS }
@@ -115,13 +124,63 @@ private fun audioReadPermission(): String =
         Manifest.permission.READ_EXTERNAL_STORAGE
     }
 
-private fun discoverStorageRoots(context: Context): List<File> {
-    val roots = linkedMapOf<String, File>()
+private fun safeCanonicalPath(file: File): String =
+    runCatching { file.canonicalPath }.getOrElse { file.absolutePath }.trimEnd('/')
+
+private val SKIPPED_SCAN_DIR_NAMES = setOf(
+    "android",
+    ".thumbnails",
+    ".trash",
+    "lost.dir",
+    "\$recycle.bin",
+    "system volume information",
+)
+
+private val IGNORED_STORAGE_ENTRIES = setOf(
+    "self",
+    "emulated",
+    "knox-emulated",
+    "enc_emulated",
+)
+
+private fun discoverStorageRoots(
+    context: Context,
+    indexedAudio: List<LocalMp3Item> = emptyList(),
+): List<StorageRoot> {
+    val roots = linkedMapOf<String, StorageRoot>()
+
+    fun addRoot(file: File?, label: String? = null, isRemovable: Boolean = false) {
+        if (file == null) return
+        val key = safeCanonicalPath(file)
+        if (key.isBlank() || key == "/") return
+        if (!file.exists() || !file.isDirectory) return
+        val existing = roots[key]
+        val finalLabel = label?.takeIf { it.isNotBlank() }
+            ?: existing?.label
+            ?: file.name.ifBlank { file.absolutePath }
+        val finalRemovable = isRemovable || (existing?.isRemovable == true)
+        roots[key] = StorageRoot(file = file, label = finalLabel, isRemovable = finalRemovable)
+    }
+
+    // 1. Official StorageManager.storageVolumes (best way to discover USB / SD volumes on TV & phone)
     try {
-        val primary = Environment.getExternalStorageDirectory()
-        if (primary != null && primary.exists() && primary.canRead()) {
-            roots[primary.canonicalPath] = primary
+        val sm = context.getSystemService(Context.STORAGE_SERVICE) as? StorageManager
+        sm?.storageVolumes?.forEach { vol ->
+            val desc = runCatching { vol.getDescription(context) }.getOrNull()
+            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.R) {
+                addRoot(vol.directory, label = desc, isRemovable = vol.isRemovable)
+            } else if (vol.isPrimary) {
+                @Suppress("DEPRECATION")
+                addRoot(Environment.getExternalStorageDirectory(), label = desc, isRemovable = false)
+            }
         }
+    } catch (_: Throwable) {
+    }
+
+    // 2. Fallback primary external storage & getExternalFilesDirs(null) volume roots
+    try {
+        @Suppress("DEPRECATION")
+        addRoot(Environment.getExternalStorageDirectory(), label = null, isRemovable = false)
     } catch (_: Throwable) {
     }
     try {
@@ -130,122 +189,25 @@ private fun discoverStorageRoots(context: Context): List<File> {
             val androidIdx = path.indexOf("/Android/data")
             if (androidIdx > 0) {
                 val volRoot = File(path.substring(0, androidIdx))
-                if (volRoot.exists() && volRoot.canRead()) {
-                    roots[volRoot.canonicalPath] = volRoot
-                }
-            }
-        }
-    } catch (_: Throwable) {
-    }
-    return roots.values.toList()
-}
-
-private suspend fun scanLocalMp3Files(context: Context): List<LocalMp3Item> = withContext(Dispatchers.IO) {
-    val results = mutableListOf<LocalMp3Item>()
-    val seenKeys = mutableSetOf<String>()
-
-    // 1. Scan MediaStore across all mounted volumes (internal storage, Music, Download, USB drives on Android TV)
-    val collection = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) {
-        MediaStore.Audio.Media.getContentUri(MediaStore.VOLUME_EXTERNAL)
-    } else {
-        MediaStore.Audio.Media.EXTERNAL_CONTENT_URI
-    }
-
-    val projection = arrayOf(
-        MediaStore.Audio.Media._ID,
-        MediaStore.Audio.Media.DISPLAY_NAME,
-        MediaStore.Audio.Media.SIZE,
-        MediaStore.Audio.Media.DURATION,
-        MediaStore.Audio.Media.MIME_TYPE,
-        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) {
-            MediaStore.Audio.Media.RELATIVE_PATH
-        } else {
-            @Suppress("DEPRECATION")
-            MediaStore.Audio.Media.DATA
-        },
-    )
-
-    try {
-        context.contentResolver.query(
-            collection,
-            projection,
-            null,
-            null,
-            "${MediaStore.Audio.Media.DISPLAY_NAME} COLLATE NOCASE ASC",
-        )?.use { cursor ->
-            val idCol = cursor.getColumnIndex(MediaStore.Audio.Media._ID)
-            val nameCol = cursor.getColumnIndex(MediaStore.Audio.Media.DISPLAY_NAME)
-            val sizeCol = cursor.getColumnIndex(MediaStore.Audio.Media.SIZE)
-            val durCol = cursor.getColumnIndex(MediaStore.Audio.Media.DURATION)
-            val mimeCol = cursor.getColumnIndex(MediaStore.Audio.Media.MIME_TYPE)
-            val pathCol = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) {
-                cursor.getColumnIndex(MediaStore.Audio.Media.RELATIVE_PATH)
-            } else {
-                @Suppress("DEPRECATION")
-                cursor.getColumnIndex(MediaStore.Audio.Media.DATA)
-            }
-
-            while (cursor.moveToNext()) {
-                val id = if (idCol >= 0) cursor.getLong(idCol) else continue
-                val name = (if (nameCol >= 0) cursor.getString(nameCol) else null)?.takeIf { it.isNotBlank() } ?: continue
-                val mime = (if (mimeCol >= 0) cursor.getString(mimeCol) else null)?.lowercase(Locale.ROOT).orEmpty()
-                val size = if (sizeCol >= 0) cursor.getLong(sizeCol) else 0L
-                if (!isSupportedAudioFile(name, mime) || size <= 0L) continue
-
-                val rawPath = (if (pathCol >= 0) cursor.getString(pathCol) else null).orEmpty()
-                val folder = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) {
-                    rawPath.trim('/').ifBlank { "Storage" }
-                } else {
-                    File(rawPath).parentFile?.name?.ifBlank { "Storage" } ?: "Storage"
-                }
-                val dedupeKey = "${name.lowercase(Locale.ROOT)}|$size"
-                if (!seenKeys.add(dedupeKey)) continue
-
-                val contentUri = ContentUris.withAppendedId(collection, id)
-                val durationMs = if (durCol >= 0) cursor.getLong(durCol) else 0L
-                results.add(
-                    LocalMp3Item(
-                        uri = contentUri,
-                        displayName = name,
-                        folderName = folder,
-                        sizeBytes = size,
-                        durationMs = durationMs,
-                    ),
-                )
+                val isPrimary = volRoot.absolutePath.contains("/emulated/")
+                addRoot(volRoot, label = if (isPrimary) null else volRoot.name, isRemovable = !isPrimary)
             }
         }
     } catch (_: Throwable) {
     }
 
-    // 2. Supplement with direct readable audio files in Music / Download across discovered storage volumes
-    val extraDirs = buildList {
-        add(Environment.getExternalStoragePublicDirectory(Environment.DIRECTORY_MUSIC))
-        add(Environment.getExternalStoragePublicDirectory(Environment.DIRECTORY_DOWNLOADS))
-        discoverStorageRoots(context).forEach { root ->
-            add(File(root, "Music"))
-            add(File(root, "Download"))
-        }
-    }.filterNotNull()
-
-    for (dir in extraDirs) {
+    // 3. Direct check of common Android TV / phone USB mount parents
+    val mountParents = listOf("/storage", "/mnt/media_rw", "/mnt/usb", "/mnt/usb_storage")
+    for (parentPath in mountParents) {
         try {
-            if (dir.exists() && dir.isDirectory && dir.canRead()) {
-                dir.listFiles()?.forEach { file ->
-                    if (file.isFile && file.canRead() && file.length() > 0L &&
-                        isSupportedAudioFile(file.name, "")
+            val parent = File(parentPath)
+            if (parent.exists() && parent.isDirectory) {
+                parent.listFiles()?.forEach { child ->
+                    if (child.isDirectory &&
+                        child.name.lowercase(Locale.ROOT) !in IGNORED_STORAGE_ENTRIES &&
+                        !child.name.startsWith(".")
                     ) {
-                        val dedupeKey = "${file.name.lowercase(Locale.ROOT)}|${file.length()}"
-                        if (seenKeys.add(dedupeKey)) {
-                            results.add(
-                                LocalMp3Item(
-                                    uri = Uri.fromFile(file),
-                                    displayName = file.name,
-                                    folderName = dir.name,
-                                    sizeBytes = file.length(),
-                                    durationMs = 0L,
-                                ),
-                            )
-                        }
+                        addRoot(child, label = child.name, isRemovable = true)
                     }
                 }
             }
@@ -253,34 +215,366 @@ private suspend fun scanLocalMp3Files(context: Context): List<LocalMp3Item> = wi
         }
     }
 
+    // 4. Derive any volume root revealed by MediaStore paths (e.g. /storage/XXXX-XXXX/...)
+    for (item in indexedAudio) {
+        val path = item.absolutePath
+        if (path.startsWith("/storage/")) {
+            val parts = path.removePrefix("/storage/").split('/')
+            val first = parts.firstOrNull() ?: continue
+            if (first.equals("emulated", ignoreCase = true) && parts.size >= 2) {
+                val vol = File("/storage/emulated/${parts[1]}")
+                if (vol.exists() || safeCanonicalPath(vol) !in roots) {
+                    roots.putIfAbsent(
+                        safeCanonicalPath(vol),
+                        StorageRoot(file = vol, label = "Internal Storage", isRemovable = false),
+                    )
+                }
+            } else if (first.lowercase(Locale.ROOT) !in IGNORED_STORAGE_ENTRIES) {
+                val vol = File("/storage/$first")
+                roots.putIfAbsent(
+                    safeCanonicalPath(vol),
+                    StorageRoot(file = vol, label = "USB • $first", isRemovable = true),
+                )
+            }
+        }
+    }
+
+    return roots.values.sortedWith(
+        compareBy<StorageRoot> { if (it.isRemovable) 1 else 0 }
+            .thenBy { it.label.lowercase(Locale.ROOT) },
+    )
+}
+
+private fun extractVolumeRootFromPath(path: String): String? {
+    if (!path.startsWith("/storage/")) return null
+    val parts = path.removePrefix("/storage/").split('/')
+    val first = parts.firstOrNull() ?: return null
+    return if (first.equals("emulated", ignoreCase = true) && parts.size >= 2) {
+        "/storage/emulated/${parts[1]}"
+    } else if (first.lowercase(Locale.ROOT) !in IGNORED_STORAGE_ENTRIES) {
+        "/storage/$first"
+    } else {
+        null
+    }
+}
+
+@Suppress("DEPRECATION")
+private fun buildMediaStoreAudioSelection(includeDataColumn: Boolean): String {
+    val dataCol = MediaStore.MediaColumns.DATA
+    val extClauses = SUPPORTED_AUDIO_EXTENSIONS.joinToString(" OR ") { ext ->
+        if (includeDataColumn) {
+            "${MediaStore.MediaColumns.DISPLAY_NAME} LIKE '%.$ext' OR $dataCol LIKE '%.$ext'"
+        } else {
+            "${MediaStore.MediaColumns.DISPLAY_NAME} LIKE '%.$ext'"
+        }
+    }
+    return "(${MediaStore.Files.FileColumns.MEDIA_TYPE}=${MediaStore.Files.FileColumns.MEDIA_TYPE_AUDIO}) " +
+        "OR (${MediaStore.MediaColumns.MIME_TYPE} LIKE 'audio/%') " +
+        "OR ($extClauses)"
+}
+
+private suspend fun scanLocalMp3Files(
+    context: Context,
+    initialRoots: List<StorageRoot>,
+): List<LocalMp3Item> = withContext(Dispatchers.IO) {
+    val results = mutableListOf<LocalMp3Item>()
+    val seenKeys = mutableSetOf<String>()
+
+    fun recordItem(item: LocalMp3Item, volumeTag: String) {
+        val normPath = item.absolutePath.trim().lowercase(Locale.ROOT)
+        val key = if (normPath.isNotBlank()) {
+            normPath
+        } else {
+            "$volumeTag|${item.folderName.lowercase(Locale.ROOT)}|${item.displayName.lowercase(Locale.ROOT)}|${item.sizeBytes}"
+        }
+        if (seenKeys.add(key)) {
+            results.add(item)
+        }
+    }
+
+    // Build quick lookup from MediaStore volume name -> root directory path
+    val volumeRootByName = mutableMapOf<String, String>()
+    for (root in initialRoots) {
+        val p = root.file.absolutePath
+        val base = File(p).name.lowercase(Locale.ROOT)
+        if (p.contains("/emulated/")) {
+            volumeRootByName["external_primary"] = p
+        } else if (base.isNotBlank()) {
+            volumeRootByName[base] = p
+        }
+    }
+
+    // 1. Collect EVERY external & removable USB volume reported by MediaStore
+    val volumeNames = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) {
+        runCatching { MediaStore.getExternalVolumeNames(context).toList() }
+            .getOrDefault(emptyList())
+            .ifEmpty { listOf(MediaStore.VOLUME_EXTERNAL) }
+    } else {
+        listOf("external")
+    }
+
+    val audioProjection = arrayOf(
+        MediaStore.MediaColumns._ID,
+        MediaStore.MediaColumns.DISPLAY_NAME,
+        MediaStore.MediaColumns.TITLE,
+        MediaStore.MediaColumns.SIZE,
+        MediaStore.Audio.AudioColumns.DURATION,
+        MediaStore.MediaColumns.MIME_TYPE,
+        @Suppress("DEPRECATION")
+        MediaStore.MediaColumns.DATA,
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) {
+            MediaStore.MediaColumns.RELATIVE_PATH
+        } else {
+            @Suppress("DEPRECATION")
+            MediaStore.MediaColumns.DATA
+        },
+    )
+
+    val filesSelection = buildMediaStoreAudioSelection(includeDataColumn = false)
+    val filesSelectionWithData = buildMediaStoreAudioSelection(includeDataColumn = true)
+
+    fun queryCollection(collection: Uri, volumeName: String, selection: String?): Boolean {
+        var succeeded = false
+        try {
+            context.contentResolver.query(
+                collection,
+                audioProjection,
+                selection,
+                null,
+                null,
+            )?.use { cursor ->
+                succeeded = true
+                val idCol = cursor.getColumnIndex(MediaStore.MediaColumns._ID)
+                val nameCol = cursor.getColumnIndex(MediaStore.MediaColumns.DISPLAY_NAME)
+                val titleCol = cursor.getColumnIndex(MediaStore.MediaColumns.TITLE)
+                val sizeCol = cursor.getColumnIndex(MediaStore.MediaColumns.SIZE)
+                val durCol = cursor.getColumnIndex(MediaStore.Audio.AudioColumns.DURATION)
+                val mimeCol = cursor.getColumnIndex(MediaStore.MediaColumns.MIME_TYPE)
+                @Suppress("DEPRECATION")
+                val dataCol = cursor.getColumnIndex(MediaStore.MediaColumns.DATA)
+                val relCol = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) {
+                    cursor.getColumnIndex(MediaStore.MediaColumns.RELATIVE_PATH)
+                } else {
+                    -1
+                }
+
+                while (cursor.moveToNext()) {
+                    val id = if (idCol >= 0) cursor.getLong(idCol) else continue
+                    val dataPath = (if (dataCol >= 0) cursor.getString(dataCol) else null).orEmpty()
+                    val rawName = (if (nameCol >= 0) cursor.getString(nameCol) else null)?.takeIf { it.isNotBlank() }
+                        ?: dataPath.takeIf { it.isNotBlank() }?.let { File(it).name }?.takeIf { it.isNotBlank() }
+                        ?: (if (titleCol >= 0) cursor.getString(titleCol) else null)?.takeIf { it.isNotBlank() }
+                        ?: continue
+                    val mime = (if (mimeCol >= 0) cursor.getString(mimeCol) else null)?.lowercase(Locale.ROOT).orEmpty()
+                    val size = if (sizeCol >= 0) cursor.getLong(sizeCol) else 0L
+                    if (size < 0L || !isSupportedAudioFile(rawName, mime)) continue
+
+                    val relPath = (if (relCol >= 0) cursor.getString(relCol) else null).orEmpty()
+                    val resolvedAbsPath = when {
+                        dataPath.startsWith("/") -> dataPath
+                        relPath.isNotBlank() -> {
+                            val volRoot = volumeRootByName[volumeName.lowercase(Locale.ROOT)]
+                                ?: if (volumeName.equals("external_primary", ignoreCase = true)) {
+                                    @Suppress("DEPRECATION")
+                                    Environment.getExternalStorageDirectory()?.absolutePath
+                                } else {
+                                    null
+                                }
+                            if (!volRoot.isNullOrBlank()) {
+                                "${volRoot.trimEnd('/')}/${relPath.trim('/')}/$rawName"
+                            } else {
+                                ""
+                            }
+                        }
+                        else -> ""
+                    }
+
+                    val folder = when {
+                        resolvedAbsPath.isNotBlank() -> {
+                            val parent = File(resolvedAbsPath).parentFile?.name.orEmpty()
+                            val volRoot = extractVolumeRootFromPath(resolvedAbsPath)
+                            val isRemovableVol = volRoot != null && !volRoot.contains("/emulated/")
+                            when {
+                                isRemovableVol && parent.isNotBlank() -> "USB/$parent"
+                                isRemovableVol -> "USB"
+                                parent.isNotBlank() -> parent
+                                else -> "Storage"
+                            }
+                        }
+                        relPath.isNotBlank() -> relPath.trim('/').ifBlank { "Storage" }
+                        else -> if (volumeName != "external_primary" && volumeName != "external") {
+                            "USB"
+                        } else {
+                            "Storage"
+                        }
+                    }
+
+                    val contentUri = ContentUris.withAppendedId(collection, id)
+                    val durationMs = if (durCol >= 0) cursor.getLong(durCol).coerceAtLeast(0L) else 0L
+                    recordItem(
+                        item = LocalMp3Item(
+                            uri = contentUri,
+                            displayName = rawName,
+                            folderName = folder,
+                            sizeBytes = size,
+                            durationMs = durationMs,
+                            absolutePath = resolvedAbsPath,
+                        ),
+                        volumeTag = volumeName,
+                    )
+                }
+            }
+        } catch (_: Throwable) {
+        }
+        return succeeded
+    }
+
+    for (volName in volumeNames) {
+        val audioCollection = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) {
+            MediaStore.Audio.Media.getContentUri(volName)
+        } else {
+            MediaStore.Audio.Media.EXTERNAL_CONTENT_URI
+        }
+        // First query Audio table (no IS_MUSIC filter so ringtones/podcasts/USB clips are included)
+        queryCollection(audioCollection, volName, selection = null)
+
+        // Second query Files table to catch USB audio files indexed outside the Audio table
+        // (common on FAT32/exFAT/NTFS USB drives and Android TV MediaScanner)
+        val filesCollection = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) {
+            MediaStore.Files.getContentUri(volName)
+        } else {
+            MediaStore.Files.getContentUri("external")
+        }
+        if (!queryCollection(filesCollection, volName, selection = filesSelectionWithData)) {
+            queryCollection(filesCollection, volName, selection = filesSelection)
+        }
+    }
+
+    // 2. Bounded recursive direct File walk across ALL discovered volumes (internal + USB + SD card)
+    // Catches audio files placed directly in USB root, /Songs, /MP3, /音樂, etc. before MediaScanner indexes them.
+    var visitedDirs = 0
+    val maxDirs = 4000
+    val maxDepth = 5
+    val maxFileItems = 5000
+    val queue = ArrayDeque<Pair<File, Int>>()
+    val visitedCanonical = mutableSetOf<String>()
+
+    for (root in initialRoots) {
+        val key = safeCanonicalPath(root.file)
+        if (visitedCanonical.add(key)) {
+            queue.addLast(root.file to 0)
+        }
+    }
+
+    while (queue.isNotEmpty() && visitedDirs < maxDirs && results.size < maxFileItems) {
+        val (dir, depth) = queue.removeFirst()
+        visitedDirs++
+        val children = try {
+            dir.listFiles()
+        } catch (_: Throwable) {
+            null
+        } ?: continue
+
+        for (entry in children) {
+            val name = entry.name
+            if (name.startsWith(".")) continue
+            if (entry.isDirectory) {
+                if (depth >= maxDepth) continue
+                if (name.lowercase(Locale.ROOT) in SKIPPED_SCAN_DIR_NAMES) continue
+                val key = safeCanonicalPath(entry)
+                if (visitedCanonical.add(key)) {
+                    queue.addLast(entry to (depth + 1))
+                }
+            } else if (entry.isFile && entry.length() > 0L && isSupportedAudioFile(name, "")) {
+                val volRoot = extractVolumeRootFromPath(entry.absolutePath)
+                val isRemovableVol = volRoot != null && !volRoot.contains("/emulated/")
+                val folderLabel = if (isRemovableVol) "USB/${dir.name}" else dir.name
+                recordItem(
+                    item = LocalMp3Item(
+                        uri = Uri.fromFile(entry),
+                        displayName = name,
+                        folderName = folderLabel,
+                        sizeBytes = entry.length(),
+                        durationMs = 0L,
+                        absolutePath = entry.absolutePath,
+                    ),
+                    volumeTag = volRoot ?: "fs",
+                )
+            }
+        }
+    }
+
     results.sortedBy { it.displayName.lowercase(Locale.ROOT) }
 }
 
-private fun listDirectoryContents(dir: File): Pair<List<File>, List<LocalMp3Item>> {
-    val subDirs = mutableListOf<File>()
-    val audioFiles = mutableListOf<LocalMp3Item>()
+private fun listDirectoryContents(
+    dir: File,
+    allIndexedAudio: List<LocalMp3Item>,
+): Pair<List<File>, List<LocalMp3Item>> {
+    val subDirsByKey = linkedMapOf<String, File>()
+    val audioByKey = linkedMapOf<String, LocalMp3Item>()
+    val dirKey = safeCanonicalPath(dir)
+
+    // 1. Direct filesystem listing (do NOT drop entries via canRead(), which gives false negatives on some USB FUSE mounts)
     try {
         dir.listFiles()?.forEach { entry ->
-            if (entry.name.startsWith(".") || !entry.canRead()) return@forEach
+            if (entry.name.startsWith(".")) return@forEach
             if (entry.isDirectory) {
-                subDirs.add(entry)
+                subDirsByKey[safeCanonicalPath(entry)] = entry
             } else if (entry.isFile && entry.length() > 0L && isSupportedAudioFile(entry.name, "")) {
-                audioFiles.add(
-                    LocalMp3Item(
-                        uri = Uri.fromFile(entry),
-                        displayName = entry.name,
-                        folderName = dir.name,
-                        sizeBytes = entry.length(),
-                        durationMs = 0L,
-                    ),
+                val normKey = entry.absolutePath.trim().lowercase(Locale.ROOT)
+                audioByKey[normKey] = LocalMp3Item(
+                    uri = Uri.fromFile(entry),
+                    displayName = entry.name,
+                    folderName = dir.name,
+                    sizeBytes = entry.length(),
+                    durationMs = 0L,
+                    absolutePath = entry.absolutePath,
                 )
             }
         }
     } catch (_: Throwable) {
     }
+
+    // 2. Merge MediaStore-indexed audio entries located inside this folder or its subfolders
+    // so Android 11-16 Scoped Storage USB music files ALWAYS show up in Folder Browser.
+    val dirAbsKey = dir.absolutePath.trimEnd('/')
+    val candidateDirKeys = listOf(dirKey, dirAbsKey).distinct()
+    for (item in allIndexedAudio) {
+        val rawPath = item.absolutePath
+        if (rawPath.isBlank()) continue
+        val normPath = rawPath.trimEnd('/')
+        val parentFile = File(normPath).parentFile
+        val parentPath = parentFile?.absolutePath?.trimEnd('/').orEmpty()
+        val parentCanonical = parentFile?.let { safeCanonicalPath(it) }.orEmpty()
+        val isDirectChild = candidateDirKeys.any { key ->
+            parentPath.equals(key, ignoreCase = true) || parentCanonical.equals(key, ignoreCase = true)
+        }
+        if (isDirectChild) {
+            val normKey = normPath.lowercase(Locale.ROOT)
+            val existing = audioByKey[normKey]
+            // Prefer MediaStore content:// URI when available
+            if (existing == null || item.uri.scheme == "content") {
+                audioByKey[normKey] = item
+            }
+        } else {
+            val matchedPrefix = candidateDirKeys.firstOrNull { key ->
+                normPath.startsWith("$key/", ignoreCase = true)
+            }
+            if (matchedPrefix != null) {
+                val remainder = normPath.substring(matchedPrefix.length + 1)
+                val childName = remainder.substringBefore('/')
+                if (childName.isNotBlank() && !childName.startsWith(".")) {
+                    val childFile = File(dir, childName)
+                    subDirsByKey.putIfAbsent(safeCanonicalPath(childFile), childFile)
+                }
+            }
+        }
+    }
+
     return Pair(
-        subDirs.sortedBy { it.name.lowercase(Locale.ROOT) },
-        audioFiles.sortedBy { it.displayName.lowercase(Locale.ROOT) },
+        subDirsByKey.values.sortedBy { it.name.lowercase(Locale.ROOT) },
+        audioByKey.values.sortedBy { it.displayName.lowercase(Locale.ROOT) },
     )
 }
 
@@ -328,7 +622,7 @@ fun TvMp3BrowserOverlay(
     var scanTrigger by remember { mutableIntStateOf(0) }
     var isScanning by remember { mutableStateOf(false) }
     var files by remember { mutableStateOf<List<LocalMp3Item>>(emptyList()) }
-    var storageRoots by remember { mutableStateOf<List<File>>(emptyList()) }
+    var storageRoots by remember { mutableStateOf<List<StorageRoot>>(emptyList()) }
     var currentDir by remember { mutableStateOf<File?>(null) }
     var dirSubfolders by remember { mutableStateOf<List<File>>(emptyList()) }
     var dirAudioFiles by remember { mutableStateOf<List<LocalMp3Item>>(emptyList()) }
@@ -354,20 +648,27 @@ fun TvMp3BrowserOverlay(
     LaunchedEffect(hasPermission, scanTrigger) {
         if (hasPermission) {
             isScanning = true
-            files = scanLocalMp3Files(context)
-            storageRoots = discoverStorageRoots(context)
-            if (currentDir == null && storageRoots.size == 1) {
-                currentDir = storageRoots.first()
+            val initialRoots = withContext(Dispatchers.IO) { discoverStorageRoots(context) }
+            val scanned = scanLocalMp3Files(context, initialRoots)
+            val mergedRoots = withContext(Dispatchers.IO) { discoverStorageRoots(context, scanned) }
+            files = scanned
+            storageRoots = mergedRoots
+            val active = currentDir
+            if (active != null && !active.exists() && scanned.none { it.absolutePath.startsWith(safeCanonicalPath(active), ignoreCase = true) }) {
+                currentDir = null
+            }
+            if (currentDir == null && mergedRoots.size == 1) {
+                currentDir = mergedRoots.first().file
             }
             isScanning = false
         }
     }
 
-    LaunchedEffect(hasPermission, activeTab, currentDir, scanTrigger) {
+    LaunchedEffect(hasPermission, activeTab, currentDir, scanTrigger, files) {
         if (hasPermission && activeTab == BrowserTab.FOLDERS) {
             val dir = currentDir
             if (dir != null) {
-                val (folders, audio) = withContext(Dispatchers.IO) { listDirectoryContents(dir) }
+                val (folders, audio) = withContext(Dispatchers.IO) { listDirectoryContents(dir, files) }
                 dirSubfolders = folders
                 dirAudioFiles = audio
             } else {
@@ -648,13 +949,13 @@ fun TvMp3BrowserOverlay(
                         verticalArrangement = Arrangement.spacedBy(6.dp),
                     ) {
                         if (activeDir == null) {
-                            itemsIndexed(storageRoots, key = { _, f -> f.absolutePath }) { idx, root ->
+                            itemsIndexed(storageRoots, key = { _, root -> root.file.absolutePath }) { idx, root ->
                                 FolderRow(
-                                    label = root.name.ifBlank { root.absolutePath },
-                                    sub = root.absolutePath,
+                                    label = root.label,
+                                    sub = root.file.absolutePath,
                                     isUp = false,
                                     modifier = if (idx == 0) Modifier.focusRequester(initialFocus) else Modifier,
-                                    onClick = { currentDir = root },
+                                    onClick = { currentDir = root.file },
                                 )
                             }
                         } else {
@@ -665,7 +966,8 @@ fun TvMp3BrowserOverlay(
                                     isUp = true,
                                     modifier = Modifier.focusRequester(initialFocus),
                                     onClick = {
-                                        val isAtRoot = storageRoots.any { it.canonicalPath == activeDir.canonicalPath }
+                                        val activeKey = safeCanonicalPath(activeDir)
+                                        val isAtRoot = storageRoots.any { safeCanonicalPath(it.file) == activeKey }
                                         currentDir = if (isAtRoot) {
                                             if (storageRoots.size > 1) null else activeDir
                                         } else {

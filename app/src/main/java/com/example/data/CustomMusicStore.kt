@@ -16,6 +16,7 @@ private const val MAX_CUSTOM_MP3_BYTES = 50L * 1024L * 1024L // 50 MB per file s
 
 val SUPPORTED_AUDIO_EXTENSIONS = setOf(
     "mp3", "aac", "m4a", "wav", "ogg", "flac", "opus", "wma", "3gp", "amr", "mka", "weba",
+    "mp2", "m4b", "m4p", "aif", "aiff", "ape", "wv", "ac3", "dsf", "dff", "alac", "caf", "tta", "mpc",
 )
 
 val SUPPORTED_AUDIO_MIME_TYPES = arrayOf(
