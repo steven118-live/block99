@@ -2,6 +2,7 @@ package com.example.data
 
 import android.content.Context
 import android.net.Uri
+import android.provider.MediaStore
 import android.provider.OpenableColumns
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
@@ -67,7 +68,14 @@ data class SelectedAudioEntry(
 data class PlaylistTrack(
     val id: String,
     val displayName: String,
-    val fileName: String,
+    val fileName: String = "",
+    val sourceUri: String = "",
+)
+
+data class AudioPlaybackSource(
+    val key: String,
+    val file: File? = null,
+    val uri: Uri? = null,
 )
 
 sealed class PlaylistImportError {
@@ -95,6 +103,8 @@ class CustomMusicStore(context: Context) {
     private val legacyMusicFile = File(appContext.filesDir, "custom_bgm.mp3")
     private val lock = Any()
 
+    val context: Context get() = appContext
+
     init {
         if (!playlistDir.exists()) {
             playlistDir.mkdirs()
@@ -102,6 +112,30 @@ class CustomMusicStore(context: Context) {
     }
 
     fun fileForTrack(track: PlaylistTrack): File = File(playlistDir, track.fileName)
+
+    fun sourceForTrack(track: PlaylistTrack): AudioPlaybackSource? {
+        if (track.fileName.isNotBlank()) {
+            val f = File(playlistDir, track.fileName)
+            if (f.exists() && f.length() > 0L) {
+                return AudioPlaybackSource(key = f.absolutePath, file = f)
+            }
+        }
+        if (track.sourceUri.isNotBlank()) {
+            val parsed = runCatching { Uri.parse(track.sourceUri) }.getOrNull() ?: return null
+            if (parsed.scheme.equals("file", ignoreCase = true)) {
+                val path = parsed.path ?: return null
+                val f = File(path)
+                if (f.exists() && f.isFile && f.length() > 0L) {
+                    return AudioPlaybackSource(key = f.absolutePath, file = f)
+                }
+                return null
+            }
+            if (parsed.scheme.equals("content", ignoreCase = true)) {
+                return AudioPlaybackSource(key = track.sourceUri, uri = parsed)
+            }
+        }
+        return null
+    }
 
     suspend fun loadPlaylist(legacyDisplayName: String = ""): List<PlaylistTrack> =
         withContext(Dispatchers.IO) {
@@ -114,7 +148,10 @@ class CustomMusicStore(context: Context) {
     suspend fun addFromUris(uris: List<Uri>): PlaylistImportResult =
         addFromEntries(uris.map { SelectedAudioEntry(uri = it) })
 
-    suspend fun addFromEntries(entries: List<SelectedAudioEntry>): PlaylistImportResult = withContext(Dispatchers.IO) {
+    suspend fun addFromEntries(
+        entries: List<SelectedAudioEntry>,
+        onProgress: ((List<PlaylistTrack>) -> Unit)? = null,
+    ): PlaylistImportResult = withContext(Dispatchers.IO) {
         if (entries.isEmpty()) {
             val current = synchronized(lock) { readIndexLocked() }
             return@withContext PlaylistImportResult(
@@ -146,7 +183,11 @@ class CustomMusicStore(context: Context) {
                 val displayName = entry.displayName.trim().takeIf { it.isNotBlank() }
                     ?: resolveDisplayName(uri)
                     ?: "track_${list.size + 1}.mp3"
-                val mimeType = resolver.getType(uri).orEmpty().lowercase()
+                val mimeType = if (uri.scheme.equals("file", ignoreCase = true)) {
+                    ""
+                } else {
+                    resolver.getType(uri).orEmpty().lowercase()
+                }
                 val lowerName = displayName.lowercase()
 
                 val isSupported = isSupportedAudioFile(lowerName, mimeType)
@@ -158,6 +199,31 @@ class CustomMusicStore(context: Context) {
                 }
 
                 val trackId = UUID.randomUUID().toString().replace("-", "").take(12)
+
+                // Fast path: directly reference readable local file:// or MediaStore content:// URIs.
+                // Avoids slow multi-MB flash copies and huge storage duplication on Android TV.
+                val canReferenceDirectly = isDirectLocalAudioUri(uri)
+                if (canReferenceDirectly) {
+                    val localFileValid = if (uri.scheme.equals("file", ignoreCase = true)) {
+                        val path = uri.path
+                        path != null && File(path).let { it.exists() && it.isFile && it.length() > 0L }
+                    } else {
+                        true
+                    }
+                    if (localFileValid) {
+                        list.add(
+                            PlaylistTrack(
+                                id = trackId,
+                                displayName = displayName,
+                                fileName = "",
+                                sourceUri = uri.toString(),
+                            ),
+                        )
+                        added++
+                        continue
+                    }
+                }
+
                 val ext = resolveAudioExtension(lowerName, mimeType)
                 val targetName = "track_$trackId.$ext"
                 val targetFile = File(playlistDir, targetName)
@@ -169,7 +235,7 @@ class CustomMusicStore(context: Context) {
                     var totalBytes = 0L
                     input.use { src ->
                         tempFile.outputStream().use { dst ->
-                            val buf = ByteArray(16 * 1024)
+                            val buf = ByteArray(256 * 1024)
                             while (true) {
                                 val read = src.read(buf)
                                 if (read <= 0) break
@@ -197,6 +263,8 @@ class CustomMusicStore(context: Context) {
                         ),
                     )
                     added++
+                    writeIndexLocked(list)
+                    onProgress?.invoke(list.toList())
                 } catch (t: Throwable) {
                     tempFile.delete()
                     targetFile.delete()
@@ -226,7 +294,7 @@ class CustomMusicStore(context: Context) {
         synchronized(lock) {
             val current = readIndexLocked()
             val toRemove = current.firstOrNull { it.id == trackId }
-            if (toRemove != null) {
+            if (toRemove != null && toRemove.fileName.isNotBlank()) {
                 fileForTrack(toRemove).delete()
             }
             val updated = current.filterNot { it.id == trackId }
@@ -253,7 +321,7 @@ class CustomMusicStore(context: Context) {
     suspend fun clearPlaylist(): List<PlaylistTrack> = withContext(Dispatchers.IO) {
         synchronized(lock) {
             val current = readIndexLocked()
-            current.forEach { fileForTrack(it).delete() }
+            current.forEach { if (it.fileName.isNotBlank()) fileForTrack(it).delete() }
             // Remove any stray .mp3/.tmp files in playlistDir
             playlistDir.listFiles()?.forEach { f ->
                 val ext = f.name.substringAfterLast('.', "").lowercase()
@@ -291,9 +359,11 @@ class CustomMusicStore(context: Context) {
                 val obj = arr.optJSONObject(i) ?: continue
                 val id = obj.optString("id").takeIf { it.isNotBlank() } ?: continue
                 val name = obj.optString("displayName").takeIf { it.isNotBlank() } ?: "custom_bgm.mp3"
-                val fileName = obj.optString("fileName").takeIf { it.isNotBlank() } ?: continue
-                val track = PlaylistTrack(id, name, fileName)
-                if (fileForTrack(track).exists() && fileForTrack(track).length() > 0L) {
+                val fileName = obj.optString("fileName")
+                val sourceUri = obj.optString("sourceUri")
+                if (fileName.isBlank() && sourceUri.isBlank()) continue
+                val track = PlaylistTrack(id, name, fileName, sourceUri)
+                if (sourceForTrack(track) != null) {
                     result.add(track)
                 }
             }
@@ -311,6 +381,9 @@ class CustomMusicStore(context: Context) {
             obj.put("id", track.id)
             obj.put("displayName", track.displayName)
             obj.put("fileName", track.fileName)
+            if (track.sourceUri.isNotBlank()) {
+                obj.put("sourceUri", track.sourceUri)
+            }
             arr.put(obj)
         }
         try {
@@ -324,6 +397,10 @@ class CustomMusicStore(context: Context) {
             indexTempFile.delete()
         }
     }
+
+    private fun isDirectLocalAudioUri(uri: Uri): Boolean =
+        uri.scheme.equals("file", ignoreCase = true) ||
+            (uri.scheme.equals("content", ignoreCase = true) && uri.authority == MediaStore.AUTHORITY)
 
     private fun resolveDisplayName(uri: Uri): String? {
         if (uri.scheme.equals("file", ignoreCase = true)) {

@@ -8,7 +8,9 @@ import androidx.compose.foundation.clickable
 import androidx.compose.foundation.focusGroup
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.ColumnScope
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
@@ -96,6 +98,7 @@ import androidx.compose.ui.text.input.ImeAction
 import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.example.BuildConfig
@@ -1683,7 +1686,7 @@ private fun OverlayBackdrop(content: @Composable () -> Unit) {
             .background(Color(0xC2050D26))
             .focusGroup()
             .then(if (isTv) Modifier else Modifier.imePadding())
-            .padding(16.dp),
+            .padding(horizontal = 16.dp, vertical = if (isTv) 10.dp else 16.dp),
         contentAlignment = Alignment.Center,
     ) {
         content()
@@ -1693,16 +1696,19 @@ private fun OverlayBackdrop(content: @Composable () -> Unit) {
 @Composable
 private fun NeonModalCard(
     modifier: Modifier = Modifier,
-    content: @Composable () -> Unit,
+    maxWidth: Dp = 460.dp,
+    horizontalPadding: Dp = 18.dp,
+    verticalPadding: Dp = 18.dp,
+    content: @Composable ColumnScope.() -> Unit,
 ) {
     Column(
         modifier = modifier
             .fillMaxWidth()
-            .widthIn(max = 460.dp)
+            .widthIn(max = maxWidth)
             .clip(RoundedCornerShape(18.dp))
             .background(HudNavyFill)
             .border(2.dp, HudBorderCyan, RoundedCornerShape(18.dp))
-            .padding(18.dp),
+            .padding(horizontal = horizontalPadding, vertical = verticalPadding),
         horizontalAlignment = Alignment.CenterHorizontally,
     ) {
         content()
@@ -1938,7 +1944,20 @@ fun PlaylistEditorOverlay(
     LaunchedEffect(plIsTv) { if (plIsTv) runCatching { plFocus.requestFocus() } }
 
     OverlayBackdrop {
-        NeonModalCard(modifier = Modifier.testTag("playlist_editor_overlay")) {
+        BoxWithConstraints(
+            modifier = Modifier.fillMaxSize(),
+            contentAlignment = Alignment.Center,
+        ) {
+            val isCompact = plIsTv || maxHeight < 640.dp
+            val gapSm = if (isCompact) 6.dp else 8.dp
+            val gapMd = if (isCompact) 6.dp else 10.dp
+            val gapFooter = if (isCompact) 8.dp else 12.dp
+            NeonModalCard(
+                maxWidth = if (isCompact) 620.dp else 460.dp,
+                horizontalPadding = if (isCompact) 16.dp else 18.dp,
+                verticalPadding = if (isCompact) 12.dp else 18.dp,
+                modifier = Modifier.testTag("playlist_editor_overlay"),
+            ) {
             Row(
                 modifier = Modifier.fillMaxWidth(),
                 horizontalArrangement = Arrangement.SpaceBetween,
@@ -1968,10 +1987,12 @@ fun PlaylistEditorOverlay(
                 text = stringResource(R.string.playlist_editor_hint, MAX_PLAYLIST_SIZE),
                 color = TextMutedBlue,
                 fontSize = 11.sp,
+                maxLines = if (isCompact) 1 else 2,
+                overflow = TextOverflow.Ellipsis,
                 modifier = Modifier.fillMaxWidth(),
             )
 
-            Spacer(modifier = Modifier.height(10.dp))
+            Spacer(modifier = Modifier.height(gapMd))
 
             // Playlist editing action controls (+ *.mp3 and Reset) — shown ONLY inside this editor
             Row(
@@ -2044,7 +2065,7 @@ fun PlaylistEditorOverlay(
                 }
             }
 
-            Spacer(modifier = Modifier.height(8.dp))
+            Spacer(modifier = Modifier.height(gapSm))
 
             // 3-way playback mode cycle: Loop All in Order -> Repeat Single Track -> Shuffle
             val isModeHighlighted = playlistPlayMode != PlaylistPlayMode.ORDER
@@ -2116,24 +2137,25 @@ fun PlaylistEditorOverlay(
             }
 
             if (notice != null) {
-                Spacer(modifier = Modifier.height(6.dp))
+                Spacer(modifier = Modifier.height(4.dp))
                 Text(
                     text = formatMusicNotice(notice),
                     color = if (notice.isError) ErrorCoral else SuccessGreen,
                     fontSize = 11.sp,
                     modifier = Modifier.fillMaxWidth(),
-                    maxLines = 2,
+                    maxLines = if (isCompact) 1 else 2,
                     overflow = TextOverflow.Ellipsis,
                 )
             }
 
-            Spacer(modifier = Modifier.height(10.dp))
+            Spacer(modifier = Modifier.height(gapMd))
 
             if (tracks.isEmpty()) {
                 Box(
                     modifier = Modifier
                         .fillMaxWidth()
-                        .height(150.dp)
+                        .weight(1f, fill = false)
+                        .heightIn(min = 84.dp, max = 150.dp)
                         .clip(RoundedCornerShape(12.dp))
                         .background(Color(0xFF0A1D47))
                         .border(1.dp, HudBorderCyan.copy(alpha = 0.3f), RoundedCornerShape(12.dp)),
@@ -2150,7 +2172,8 @@ fun PlaylistEditorOverlay(
                 LazyColumn(
                     modifier = Modifier
                         .fillMaxWidth()
-                        .heightIn(max = 280.dp),
+                        .weight(1f, fill = false)
+                        .heightIn(max = if (isCompact) 320.dp else 300.dp),
                     verticalArrangement = Arrangement.spacedBy(6.dp),
                 ) {
                     itemsIndexed(tracks, key = { _, item -> item.id }) { idx, track ->
@@ -2294,7 +2317,7 @@ fun PlaylistEditorOverlay(
                 }
             }
 
-            Spacer(modifier = Modifier.height(12.dp))
+            Spacer(modifier = Modifier.height(gapFooter))
             NeonPrimaryButton(
                 text = stringResource(R.string.btn_done),
                 icon = Icons.Filled.PlayArrow,
@@ -2304,6 +2327,7 @@ fun PlaylistEditorOverlay(
                     .then(if (isFull) Modifier.focusRequester(plFocus) else Modifier)
                     .testTag("done_playlist_editor_button"),
             )
+            }
         }
     }
 }

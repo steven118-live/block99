@@ -18,6 +18,7 @@ import androidx.compose.foundation.clickable
 import androidx.compose.foundation.focusGroup
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
@@ -32,8 +33,10 @@ import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.itemsIndexed
+import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.ArrowUpward
 import androidx.compose.material.icons.filled.Check
@@ -378,22 +381,31 @@ fun TvMp3BrowserOverlay(
         runCatching { initialFocus.requestFocus() }
     }
 
-    Box(
+    BoxWithConstraints(
         modifier = Modifier
             .fillMaxSize()
             .background(Color(0xD4050D26))
-            .focusGroup()
-            .padding(16.dp),
+            .focusGroup(),
         contentAlignment = Alignment.Center,
     ) {
+        val isCompact = maxHeight < 640.dp
+        val gapSm = if (isCompact) 6.dp else 8.dp
+        val gapMd = if (isCompact) 6.dp else 10.dp
+        val gapFooter = if (isCompact) 8.dp else 12.dp
+        Box(
+            modifier = Modifier
+                .fillMaxSize()
+                .padding(horizontal = 16.dp, vertical = if (isCompact) 10.dp else 16.dp),
+            contentAlignment = Alignment.Center,
+        ) {
         Column(
             modifier = Modifier
                 .fillMaxWidth()
-                .widthIn(max = 540.dp)
+                .widthIn(max = if (isCompact) 620.dp else 540.dp)
                 .clip(RoundedCornerShape(18.dp))
                 .background(HudNavyFill)
                 .border(2.dp, HudBorderCyan, RoundedCornerShape(18.dp))
-                .padding(18.dp)
+                .padding(horizontal = if (isCompact) 16.dp else 18.dp, vertical = if (isCompact) 12.dp else 16.dp)
                 .testTag("tv_mp3_browser_overlay"),
             horizontalAlignment = Alignment.CenterHorizontally,
         ) {
@@ -433,7 +445,7 @@ fun TvMp3BrowserOverlay(
             )
 
 
-            Spacer(modifier = Modifier.height(10.dp))
+            Spacer(modifier = Modifier.height(gapMd))
 
             // Mode Tabs: All Audio vs Folder Browser
             Row(
@@ -468,7 +480,7 @@ fun TvMp3BrowserOverlay(
                 }
             }
 
-            Spacer(modifier = Modifier.height(8.dp))
+            Spacer(modifier = Modifier.height(gapSm))
 
             // Rescan + one-tap Select All / Deselect All
             Row(
@@ -547,13 +559,15 @@ fun TvMp3BrowserOverlay(
                 }
             }
 
-            Spacer(modifier = Modifier.height(10.dp))
+            Spacer(modifier = Modifier.height(gapMd))
 
             when {
                 !hasPermission -> {
                     Column(
                         modifier = Modifier
                             .fillMaxWidth()
+                            .weight(1f, fill = false)
+                            .verticalScroll(rememberScrollState())
                             .clip(RoundedCornerShape(12.dp))
                             .background(Color(0xFF0A1D47))
                             .border(1.dp, HudBorderCyan.copy(alpha = 0.4f), RoundedCornerShape(12.dp))
@@ -598,7 +612,8 @@ fun TvMp3BrowserOverlay(
                     Box(
                         modifier = Modifier
                             .fillMaxWidth()
-                            .height(200.dp),
+                            .weight(1f, fill = false)
+                            .heightIn(min = 96.dp, max = 200.dp),
                         contentAlignment = Alignment.Center,
                     ) {
                         Column(
@@ -628,7 +643,8 @@ fun TvMp3BrowserOverlay(
                     LazyColumn(
                         modifier = Modifier
                             .fillMaxWidth()
-                            .heightIn(max = 240.dp),
+                            .weight(1f, fill = false)
+                            .heightIn(max = if (isCompact) 320.dp else 280.dp),
                         verticalArrangement = Arrangement.spacedBy(6.dp),
                     ) {
                         if (activeDir == null) {
@@ -690,7 +706,8 @@ fun TvMp3BrowserOverlay(
                     Box(
                         modifier = Modifier
                             .fillMaxWidth()
-                            .height(160.dp)
+                            .weight(1f, fill = false)
+                            .heightIn(min = 88.dp, max = 160.dp)
                             .clip(RoundedCornerShape(12.dp))
                             .background(Color(0xFF0A1D47))
                             .border(1.dp, HudBorderCyan.copy(alpha = 0.35f), RoundedCornerShape(12.dp))
@@ -710,7 +727,8 @@ fun TvMp3BrowserOverlay(
                     LazyColumn(
                         modifier = Modifier
                             .fillMaxWidth()
-                            .heightIn(max = 240.dp),
+                            .weight(1f, fill = false)
+                            .heightIn(max = if (isCompact) 320.dp else 280.dp),
                         verticalArrangement = Arrangement.spacedBy(6.dp),
                     ) {
                         itemsIndexed(files, key = { _, item -> item.uri.toString() }) { idx, item ->
@@ -735,7 +753,7 @@ fun TvMp3BrowserOverlay(
                 }
             }
 
-            Spacer(modifier = Modifier.height(12.dp))
+            Spacer(modifier = Modifier.height(gapFooter))
 
             Row(
                 modifier = Modifier.fillMaxWidth(),
@@ -745,19 +763,27 @@ fun TvMp3BrowserOverlay(
                     onClick = onDismiss,
                     shape = RoundedCornerShape(12.dp),
                     border = BorderStroke(1.dp, HudBorderCyan.copy(alpha = 0.45f)),
+                    contentPadding = PaddingValues(horizontal = 10.dp),
                     modifier = Modifier
-                        .weight(0.42f)
+                        .weight(0.40f)
                         .height(48.dp)
                         .tvFocusHighlight(RoundedCornerShape(12.dp))
                         .testTag("tv_mp3_cancel_button"),
                 ) {
-                    Text(stringResource(R.string.tv_mp3_cancel), color = TextMutedBlue, fontWeight = FontWeight.Bold, maxLines = 1)
+                    Text(
+                        stringResource(R.string.tv_mp3_cancel),
+                        color = TextMutedBlue,
+                        fontWeight = FontWeight.Bold,
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis,
+                    )
                 }
                 val canAdd = selectedEntries.isNotEmpty()
                 Button(
                     onClick = { onAddSelected(selectedEntries.toList()) },
                     enabled = canAdd,
                     shape = RoundedCornerShape(12.dp),
+                    contentPadding = PaddingValues(horizontal = 10.dp),
                     colors = ButtonDefaults.buttonColors(
                         containerColor = Color.Transparent,
                         disabledContainerColor = Color(0xFF172D5A),
@@ -765,7 +791,7 @@ fun TvMp3BrowserOverlay(
                         disabledContentColor = TextMutedBlue.copy(alpha = 0.45f),
                     ),
                     modifier = Modifier
-                        .weight(0.58f)
+                        .weight(0.60f)
                         .height(48.dp)
                         .tvFocusHighlight(RoundedCornerShape(12.dp))
                         .clip(RoundedCornerShape(12.dp))
@@ -783,9 +809,11 @@ fun TvMp3BrowserOverlay(
                         fontWeight = FontWeight.Bold,
                         fontSize = 13.sp,
                         maxLines = 1,
+                        overflow = TextOverflow.Ellipsis,
                     )
                 }
             }
+        }
         }
     }
 }
@@ -806,7 +834,7 @@ private fun FolderRow(
             .background(Color(0xFF0A1D47))
             .border(1.dp, HudBorderCyan.copy(alpha = 0.45f), RoundedCornerShape(10.dp))
             .clickable(onClick = onClick)
-            .padding(horizontal = 12.dp, vertical = 10.dp),
+            .padding(horizontal = 12.dp, vertical = 8.dp),
         verticalAlignment = Alignment.CenterVertically,
         horizontalArrangement = Arrangement.spacedBy(10.dp),
     ) {
@@ -865,7 +893,7 @@ private fun AudioFileSelectableRow(
             .background(if (isSelected) Color(0xFF194284) else Color(0xFF0A1D47))
             .border(1.dp, HudBorderCyan.copy(alpha = 0.45f), RoundedCornerShape(10.dp))
             .clickable(enabled = enabled, onClick = onToggle)
-            .padding(horizontal = 12.dp, vertical = 10.dp)
+            .padding(horizontal = 12.dp, vertical = 8.dp)
             .testTag(testTag),
         verticalAlignment = Alignment.CenterVertically,
         horizontalArrangement = Arrangement.spacedBy(10.dp),
