@@ -73,11 +73,19 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.focus.FocusDirection
 import androidx.compose.ui.focus.FocusRequester
 import androidx.compose.ui.focus.focusRequester
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.input.key.Key
+import androidx.compose.ui.input.key.KeyEventType
+import androidx.compose.ui.input.key.key
+import androidx.compose.ui.input.key.onPreviewKeyEvent
+import androidx.compose.ui.input.key.type
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.platform.LocalFocusManager
+import androidx.compose.ui.platform.LocalSoftwareKeyboardController
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.font.FontWeight
@@ -627,9 +635,38 @@ fun TvMp3BrowserOverlay(
     onAddSelected: (List<SelectedAudioEntry>) -> Unit,
     onDismiss: () -> Unit,
 ) {
-    BackHandler(onBack = onDismiss)
-
     val context = LocalContext.current
+    val isTv = remember(context) { isTelevisionDevice(context) }
+    val searchFocusManager = LocalFocusManager.current
+    val searchKeyboardController = LocalSoftwareKeyboardController.current
+    val searchTriggerFocus = remember { FocusRequester() }
+    val searchInputFocus = remember { FocusRequester() }
+    var isSearchEditing by remember { mutableStateOf(false) }
+    var restoreSearchTriggerFocus by remember { mutableStateOf(false) }
+
+    BackHandler {
+        if (isSearchEditing) {
+            searchKeyboardController?.hide()
+            isSearchEditing = false
+            restoreSearchTriggerFocus = true
+        } else {
+            onDismiss()
+        }
+    }
+
+    LaunchedEffect(isSearchEditing) {
+        if (isSearchEditing) {
+            runCatching { searchInputFocus.requestFocus() }
+            searchKeyboardController?.show()
+        }
+    }
+    LaunchedEffect(restoreSearchTriggerFocus) {
+        if (restoreSearchTriggerFocus) {
+            restoreSearchTriggerFocus = false
+            runCatching { searchTriggerFocus.requestFocus() }
+        }
+    }
+
     val permission = remember { audioReadPermission() }
     var hasPermission by remember {
         mutableStateOf(
@@ -968,47 +1005,129 @@ fun TvMp3BrowserOverlay(
                     }
                 }
                 Spacer(modifier = Modifier.height(gapSm))
-                OutlinedTextField(
-                    value = searchQuery,
-                    onValueChange = { searchQuery = it },
-                    placeholder = {
+                if (isTv && !isSearchEditing) {
+                    Row(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .height(48.dp)
+                            .focusRequester(searchTriggerFocus)
+                            .tvFocusHighlight(RoundedCornerShape(10.dp))
+                            .clip(RoundedCornerShape(10.dp))
+                            .background(Color(0xFF0A1D47))
+                            .border(1.dp, HudBorderCyan.copy(alpha = 0.45f), RoundedCornerShape(10.dp))
+                            .clickable { isSearchEditing = true }
+                            .padding(start = 12.dp, end = if (searchQuery.isNotEmpty()) 2.dp else 12.dp)
+                            .testTag("tv_mp3_search_input"),
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.spacedBy(8.dp),
+                    ) {
+                        Icon(
+                            imageVector = Icons.Filled.Search,
+                            contentDescription = null,
+                            tint = TextCyanLabel,
+                            modifier = Modifier.size(18.dp),
+                        )
                         Text(
-                            text = stringResource(R.string.tv_mp3_search_hint),
-                            color = TextMutedBlue.copy(alpha = 0.6f),
+                            text = searchQuery.ifBlank { stringResource(R.string.tv_mp3_search_hint) },
+                            color = if (searchQuery.isNotBlank()) TextWhiteDigit else TextMutedBlue.copy(alpha = 0.65f),
                             fontSize = 12.sp,
                             maxLines = 1,
+                            overflow = TextOverflow.Ellipsis,
+                            modifier = Modifier.weight(1f),
                         )
-                    },
-                    leadingIcon = {
-                        Icon(Icons.Filled.Search, contentDescription = null, tint = TextCyanLabel, modifier = Modifier.size(18.dp))
-                    },
-                    trailingIcon = {
                         if (searchQuery.isNotEmpty()) {
                             IconButton(
-                                onClick = { searchQuery = "" },
+                                onClick = {
+                                    searchQuery = ""
+                                    restoreSearchTriggerFocus = true
+                                },
                                 modifier = Modifier.tvFocusHighlight(CircleShape),
                             ) {
-                                Icon(Icons.Filled.Close, contentDescription = stringResource(R.string.tv_keypad_clear), tint = TextMutedBlue)
+                                Icon(
+                                    imageVector = Icons.Filled.Close,
+                                    contentDescription = stringResource(R.string.tv_keypad_clear),
+                                    tint = TextMutedBlue,
+                                )
                             }
                         }
-                    },
-                    singleLine = true,
-                    keyboardOptions = KeyboardOptions(imeAction = ImeAction.Search),
-                    keyboardActions = KeyboardActions(onSearch = {}),
-                    shape = RoundedCornerShape(10.dp),
-                    colors = OutlinedTextFieldDefaults.colors(
-                        focusedBorderColor = HudBorderBright,
-                        unfocusedBorderColor = HudBorderCyan.copy(alpha = 0.45f),
-                        focusedTextColor = TextWhiteDigit,
-                        unfocusedTextColor = TextWhiteDigit,
-                        focusedContainerColor = Color(0xFF0A1D47),
-                        unfocusedContainerColor = Color(0xFF0A1D47),
-                        cursorColor = TextCyanLabel,
-                    ),
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .testTag("tv_mp3_search_input"),
-                )
+                    }
+                } else {
+                    OutlinedTextField(
+                        value = searchQuery,
+                        onValueChange = { searchQuery = it },
+                        placeholder = {
+                            Text(
+                                text = stringResource(R.string.tv_mp3_search_hint),
+                                color = TextMutedBlue.copy(alpha = 0.6f),
+                                fontSize = 12.sp,
+                                maxLines = 1,
+                            )
+                        },
+                        leadingIcon = {
+                            Icon(Icons.Filled.Search, contentDescription = null, tint = TextCyanLabel, modifier = Modifier.size(18.dp))
+                        },
+                        trailingIcon = {
+                            if (searchQuery.isNotEmpty()) {
+                                IconButton(
+                                    onClick = { searchQuery = "" },
+                                    modifier = Modifier.tvFocusHighlight(CircleShape),
+                                ) {
+                                    Icon(Icons.Filled.Close, contentDescription = stringResource(R.string.tv_keypad_clear), tint = TextMutedBlue)
+                                }
+                            }
+                        },
+                        singleLine = true,
+                        keyboardOptions = KeyboardOptions(imeAction = ImeAction.Search),
+                        keyboardActions = KeyboardActions(
+                            onSearch = {
+                                searchKeyboardController?.hide()
+                                if (!searchFocusManager.moveFocus(FocusDirection.Down)) {
+                                    searchFocusManager.moveFocus(FocusDirection.Next)
+                                }
+                                if (isTv) isSearchEditing = false
+                            },
+                        ),
+                        shape = RoundedCornerShape(10.dp),
+                        colors = OutlinedTextFieldDefaults.colors(
+                            focusedBorderColor = GoldRank,
+                            unfocusedBorderColor = HudBorderCyan.copy(alpha = 0.45f),
+                            focusedTextColor = TextWhiteDigit,
+                            unfocusedTextColor = TextWhiteDigit,
+                            focusedContainerColor = Color(0xFF0A1D47),
+                            unfocusedContainerColor = Color(0xFF0A1D47),
+                            cursorColor = GoldRank,
+                        ),
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .focusRequester(searchInputFocus)
+                            .onPreviewKeyEvent { keyEvent ->
+                                if (keyEvent.type != KeyEventType.KeyDown) {
+                                    false
+                                } else {
+                                    when (keyEvent.key) {
+                                        Key.DirectionDown -> {
+                                            searchKeyboardController?.hide()
+                                            if (!searchFocusManager.moveFocus(FocusDirection.Down)) {
+                                                searchFocusManager.moveFocus(FocusDirection.Next)
+                                            }
+                                            if (isTv) isSearchEditing = false
+                                            true
+                                        }
+                                        Key.DirectionUp -> {
+                                            searchKeyboardController?.hide()
+                                            if (!searchFocusManager.moveFocus(FocusDirection.Up)) {
+                                                searchFocusManager.moveFocus(FocusDirection.Previous)
+                                            }
+                                            if (isTv) isSearchEditing = false
+                                            true
+                                        }
+                                        else -> false
+                                    }
+                                }
+                            }
+                            .testTag("tv_mp3_search_input"),
+                    )
+                }
             }
 
             Spacer(modifier = Modifier.height(gapMd))
