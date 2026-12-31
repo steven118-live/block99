@@ -10,7 +10,7 @@ import org.json.JSONObject
 import java.io.File
 import java.util.UUID
 
-const val MAX_PLAYLIST_SIZE = 10
+const val MAX_PLAYLIST_SIZE = 50
 private const val MAX_CUSTOM_MP3_BYTES = 50L * 1024L * 1024L // 50 MB per file safety cap
 
 val SUPPORTED_AUDIO_EXTENSIONS = setOf(
@@ -59,6 +59,11 @@ private fun resolveAudioExtension(displayName: String, mimeType: String): String
     }
 }
 
+data class SelectedAudioEntry(
+    val uri: Uri,
+    val displayName: String = "",
+)
+
 data class PlaylistTrack(
     val id: String,
     val displayName: String,
@@ -106,8 +111,11 @@ class CustomMusicStore(context: Context) {
             }
         }
 
-    suspend fun addFromUris(uris: List<Uri>): PlaylistImportResult = withContext(Dispatchers.IO) {
-        if (uris.isEmpty()) {
+    suspend fun addFromUris(uris: List<Uri>): PlaylistImportResult =
+        addFromEntries(uris.map { SelectedAudioEntry(uri = it) })
+
+    suspend fun addFromEntries(entries: List<SelectedAudioEntry>): PlaylistImportResult = withContext(Dispatchers.IO) {
+        if (entries.isEmpty()) {
             val current = synchronized(lock) { readIndexLocked() }
             return@withContext PlaylistImportResult(
                 tracks = current,
@@ -127,14 +135,17 @@ class CustomMusicStore(context: Context) {
             if (!playlistDir.exists()) playlistDir.mkdirs()
             val list = readIndexLocked().toMutableList()
 
-            for (uri in uris) {
+            for (entry in entries) {
                 if (list.size >= MAX_PLAYLIST_SIZE) {
                     reachedLimit = true
                     skipped++
                     continue
                 }
 
-                val displayName = resolveDisplayName(uri) ?: "track_${list.size + 1}.mp3"
+                val uri = entry.uri
+                val displayName = entry.displayName.trim().takeIf { it.isNotBlank() }
+                    ?: resolveDisplayName(uri)
+                    ?: "track_${list.size + 1}.mp3"
                 val mimeType = resolver.getType(uri).orEmpty().lowercase()
                 val lowerName = displayName.lowercase()
 
@@ -315,7 +326,11 @@ class CustomMusicStore(context: Context) {
     }
 
     private fun resolveDisplayName(uri: Uri): String? {
-        return try {
+        if (uri.scheme.equals("file", ignoreCase = true)) {
+            val fromFile = uri.path?.let { File(it).name }?.takeIf { it.isNotBlank() }
+            if (fromFile != null) return fromFile
+        }
+        val fromContent = try {
             appContext.contentResolver.query(
                 uri,
                 arrayOf(OpenableColumns.DISPLAY_NAME),
@@ -333,5 +348,9 @@ class CustomMusicStore(context: Context) {
         } catch (_: Throwable) {
             null
         }
+        if (fromContent != null) return fromContent
+        return uri.lastPathSegment
+            ?.substringAfterLast('/')
+            ?.takeIf { it.isNotBlank() && it.contains('.') }
     }
 }

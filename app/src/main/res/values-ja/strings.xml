@@ -120,11 +120,11 @@
     <string name="cd_close_playlist">編集を閉じる</string>
     <string name="playlist_editor_hint">スイッチON時に順番ループ再生（最大 %1$d 曲）。メイン画面の Reset では消えません。</string>
     <string name="btn_add_mp3">+ 音楽を追加</string>
-    <string name="btn_playlist_full">上限 10 曲</string>
+    <string name="btn_playlist_full">上限 50 曲</string>
     <string name="cd_add_mp3">音楽ファイルを追加</string>
     <string name="cd_reset_playlist">リストを空にする</string>
     <string name="playlist_empty">音楽ファイルがありません
-上の「+ 音楽を追加」から MP3/AAC/WAV/M4A/OGG/FLAC を追加（最大10曲）</string>
+上の「+ 音楽を追加」から MP3/AAC/WAV/M4A/OGG/FLAC を追加（最大50曲）</string>
     <string name="playlist_current_track">再生中の曲</string>
     <string name="cd_move_up">%1$s を上へ移動</string>
     <string name="cd_move_down">%1$s を下へ移動</string>
@@ -242,4 +242,20 @@ MP3 / AAC / WAV / M4A / OGG / FLAC を配置してから「再スキャン」を
     <string name="tv_hint_move_right">右へ移動</string>
     <string name="cd_close_keybind">キー設定を閉じる</string>
     <string name="btn_reset_default_keys">初期設定</string>
+
+    <!-- Playlist Repeat One & Select All -->
+    <string name="tv_mp3_select_all">すべて選択</string>
+    <string name="tv_mp3_deselect_all">選択解除</string>
+    <string name="music_sub_repeat_one">1曲リピート（%1$d/%2$d曲）· 効果音は内蔵</string>
+    <string name="playlist_repeat_single_on">再生モード：1曲リピート</string>
+    <string name="playlist_repeat_all_on">再生モード：全曲順番ループ</string>
+    <string name="playlist_repeat_badge_one">1曲</string>
+    <string name="playlist_repeat_badge_all">全曲</string>
+    <string name="playlist_current_repeat_one">再生中 • 1曲リピート</string>
+    <string name="playlist_selected_repeat_one">選択中 • 1曲リピート</string>
+    <string name="playlist_tap_to_select">タップしてこの曲を再生</string>
+    <string name="music_sub_shuffle">シャッフル（%1$d/%2$d曲）· 効果音は内蔵</string>
+    <string name="playlist_shuffle_on">再生モード：シャッフル</string>
+    <string name="playlist_repeat_badge_shuffle">ランダム</string>
+    <string name="playlist_current_shuffle">再生中 • シャッフル</string>
 </resources>

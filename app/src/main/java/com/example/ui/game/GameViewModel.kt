@@ -17,8 +17,10 @@ import com.example.data.LocalGameSettings
 import com.example.data.MAX_PLAYER_ROSTER_SIZE
 import com.example.data.MAX_PLAYLIST_SIZE
 import com.example.data.PlaylistImportError
+import com.example.data.PlaylistPlayMode
 import com.example.data.PlaylistTrack
 import com.example.data.SaveSlotKey
+import com.example.data.SelectedAudioEntry
 import com.example.data.UiState
 import com.example.game.GameEvent
 import com.example.game.GameMode
@@ -202,6 +204,8 @@ class GameViewModel(
                             files = files,
                             usePlaylist = local.useCustomPlaylist,
                             resetToFirst = true,
+                            repeatSingle = local.repeatSingleTrack,
+                            mode = local.playMode,
                         )
                     }
                 }
@@ -370,14 +374,42 @@ class GameViewModel(
         }
     }
 
-    fun addPlaylistTracks(uris: List<Uri>) {
-        if (uris.isEmpty()) return
+    fun toggleRepeatSingleTrack() {
+        cyclePlaylistPlayMode()
+    }
+
+    fun cyclePlaylistPlayMode() {
+        val next = _settings.value.playMode.next()
+        _settings.update {
+            it.copy(
+                playMode = next,
+                repeatSingleTrack = (next == PlaylistPlayMode.REPEAT_ONE),
+            )
+        }
+        viewModelScope.launch {
+            preferences.setPlaylistPlayMode(next)
+            withContext(Dispatchers.IO) {
+                audioEngine.setPlayMode(next)
+            }
+        }
+    }
+
+    fun selectPlaylistTrack(index: Int) {
+        if (index !in _playlist.value.indices) return
+        _currentTrackIndex.value = index
+        viewModelScope.launch(Dispatchers.IO) {
+            audioEngine.selectTrack(index)
+        }
+    }
+
+    fun addPlaylistTracks(entries: List<SelectedAudioEntry>) {
+        if (entries.isEmpty()) return
         viewModelScope.launch {
             _customMusicNotice.value = CustomMusicNotice(
                 resId = R.string.notice_importing,
                 isError = false,
             )
-            val result = customMusicStore.addFromUris(uris)
+            val result = customMusicStore.addFromEntries(entries)
             _playlist.value = result.tracks
             val files = result.tracks.map { customMusicStore.fileForTrack(it) }
             withContext(Dispatchers.IO) {
@@ -495,9 +527,13 @@ class GameViewModel(
                     files = emptyList(),
                     usePlaylist = false,
                     resetToFirst = true,
+                    repeatSingle = false,
+                    mode = PlaylistPlayMode.ORDER,
                 )
             }
+            _settings.update { it.copy(repeatSingleTrack = false, playMode = PlaylistPlayMode.ORDER) }
             preferences.setUseCustomPlaylist(false)
+            preferences.setPlaylistPlayMode(PlaylistPlayMode.ORDER)
             _customMusicNotice.value = CustomMusicNotice(
                 resId = R.string.notice_playlist_cleared,
                 isError = false,

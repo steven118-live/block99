@@ -120,11 +120,11 @@
     <string name="cd_close_playlist">Close playlist</string>
     <string name="playlist_editor_hint">Loops in order when switch is ON (max %1$d). Main Reset keeps this list.</string>
     <string name="btn_add_mp3">+ Add Audio</string>
-    <string name="btn_playlist_full">Full (10)</string>
+    <string name="btn_playlist_full">Full (50)</string>
     <string name="cd_add_mp3">Add audio files</string>
     <string name="cd_reset_playlist">Clear playlist</string>
     <string name="playlist_empty">No audio tracks yet
-Tap "+ Add Audio" above to add MP3/AAC/WAV/M4A/OGG/FLAC (max 10)</string>
+Tap "+ Add Audio" above to add MP3/AAC/WAV/M4A/OGG/FLAC (max 50)</string>
     <string name="playlist_current_track">Current track</string>
     <string name="cd_move_up">Move %1$s up</string>
     <string name="cd_move_down">Move %1$s down</string>
@@ -242,4 +242,20 @@ Place MP3, AAC, WAV, M4A, OGG, or FLAC files in Music, Download, or USB, then ta
     <string name="tv_hint_move_right">Move Right</string>
     <string name="cd_close_keybind">Close control settings</string>
     <string name="btn_reset_default_keys">Defaults</string>
+
+    <!-- Playlist Repeat One & Select All -->
+    <string name="tv_mp3_select_all">Select All</string>
+    <string name="tv_mp3_deselect_all">Clear All</string>
+    <string name="music_sub_repeat_one">Repeat 1 (%1$d/%2$d) · Built-in SFX</string>
+    <string name="playlist_repeat_single_on">Playback: Repeat Single Track</string>
+    <string name="playlist_repeat_all_on">Playback: Loop All in Order</string>
+    <string name="playlist_repeat_badge_one">ONE</string>
+    <string name="playlist_repeat_badge_all">ALL</string>
+    <string name="playlist_current_repeat_one">Current track • Repeat 1</string>
+    <string name="playlist_selected_repeat_one">Selected • Repeat 1</string>
+    <string name="playlist_tap_to_select">Tap to play this track</string>
+    <string name="music_sub_shuffle">Shuffle (%1$d/%2$d) · Built-in SFX</string>
+    <string name="playlist_shuffle_on">Playback: Shuffle</string>
+    <string name="playlist_repeat_badge_shuffle">SHUFFLE</string>
+    <string name="playlist_current_shuffle">Current track • Shuffle</string>
 </resources>

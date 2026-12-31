@@ -607,10 +607,10 @@ private fun GameScreen(
                 )
                 showTvMp3Browser -> TvMp3BrowserOverlay(
                     currentTrackCount = playlist.size,
-                    onAddSelected = { uris ->
+                    onAddSelected = { entries ->
                         showTvMp3Browser = false
-                        if (uris.isNotEmpty()) {
-                            vm.addPlaylistTracks(uris)
+                        if (entries.isNotEmpty()) {
+                            vm.addPlaylistTracks(entries)
                         }
                     },
                     onDismiss = { showTvMp3Browser = false },
@@ -631,8 +631,12 @@ private fun GameScreen(
                     tracks = playlist,
                     currentTrackIndex = currentTrackIndex,
                     useCustomPlaylist = settings.useCustomPlaylist,
+                    repeatSingleTrack = settings.repeatSingleTrack,
+                    playlistPlayMode = settings.playMode,
                     notice = customMusicNotice,
                     onAddMp3 = launchMp3Picker,
+                    onToggleRepeatSingle = vm::cyclePlaylistPlayMode,
+                    onSelectTrack = vm::selectPlaylistTrack,
                     onMoveTrackUp = vm::movePlaylistTrackUp,
                     onMoveTrackDown = vm::movePlaylistTrackDown,
                     onRemoveTrack = vm::removePlaylistTrack,
@@ -681,6 +685,8 @@ private fun GameScreen(
                     onOpenLeaderboard = vm::openLeaderboard,
                     keyBindings = settings.keyBindings,
                     onEditKeyBindings = vm::openKeyBindingsEditor,
+                    repeatSingleTrack = settings.repeatSingleTrack,
+                    playlistPlayMode = settings.playMode,
                 )
                 snapshot.phase == GamePhase.STAGE_CLEAR -> StageClearOverlay(
                     snapshot = snapshot,
@@ -710,6 +716,8 @@ private fun GameScreen(
                     onReturnToTitle = vm::returnToTitle,
                     keyBindings = settings.keyBindings,
                     onEditKeyBindings = vm::openKeyBindingsEditor,
+                    repeatSingleTrack = settings.repeatSingleTrack,
+                    playlistPlayMode = settings.playMode,
                 )
                 snapshot.phase == GamePhase.GAME_OVER || snapshot.phase == GamePhase.VICTORY -> GameOverOverlay(
                     snapshot = snapshot,

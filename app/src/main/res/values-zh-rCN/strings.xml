@@ -120,11 +120,11 @@
     <string name="cd_close_playlist">关闭播放列表</string>
     <string name="playlist_editor_hint">开关开启时会顺序循环播放（最多 %1$d 首）；主画面 Reset 不会清除列表。</string>
     <string name="btn_add_mp3">+ 添加音乐</string>
-    <string name="btn_playlist_full">已满 10 首</string>
+    <string name="btn_playlist_full">已满 50 首</string>
     <string name="cd_add_mp3">添加音乐文件</string>
     <string name="cd_reset_playlist">清空播放列表</string>
     <string name="playlist_empty">目前尚无任何音乐文件
-请点击上方“+ 添加音乐”加入 MP3/AAC/WAV/M4A/OGG/FLAC（最多 10 首）</string>
+请点击上方“+ 添加音乐”加入 MP3/AAC/WAV/M4A/OGG/FLAC（最多 50 首）</string>
     <string name="playlist_current_track">当前曲目</string>
     <string name="cd_move_up">上移 %1$s</string>
     <string name="cd_move_down">下移 %1$s</string>
@@ -242,4 +242,20 @@
     <string name="tv_hint_move_right">向右移动</string>
     <string name="cd_close_keybind">关闭按键设置</string>
     <string name="btn_reset_default_keys">恢复默认</string>
+
+    <!-- Playlist Repeat One & Select All -->
+    <string name="tv_mp3_select_all">一键全选</string>
+    <string name="tv_mp3_deselect_all">取消全选</string>
+    <string name="music_sub_repeat_one">单曲循环（第 %1$d/%2$d 首）· 音效维持内置</string>
+    <string name="playlist_repeat_single_on">播放模式：单曲重复 (Repeat 1)</string>
+    <string name="playlist_repeat_all_on">播放模式：全部顺序循环</string>
+    <string name="playlist_repeat_badge_one">单曲</string>
+    <string name="playlist_repeat_badge_all">全部</string>
+    <string name="playlist_current_repeat_one">当前曲目 • 单曲重复中</string>
+    <string name="playlist_selected_repeat_one">已选定 • 单曲重复</string>
+    <string name="playlist_tap_to_select">点击可切换播放此曲</string>
+    <string name="music_sub_shuffle">随机播放（第 %1$d/%2$d 首）· 音效维持内置</string>
+    <string name="playlist_shuffle_on">播放模式：随机播放 (Shuffle)</string>
+    <string name="playlist_repeat_badge_shuffle">随机</string>
+    <string name="playlist_current_shuffle">当前曲目 • 随机播放中</string>
 </resources>

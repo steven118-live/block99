@@ -51,8 +51,11 @@ import androidx.compose.material.icons.filled.PlayArrow
 import androidx.compose.material.icons.filled.QueueMusic
 import androidx.compose.material.icons.filled.Refresh
 import androidx.compose.material.icons.filled.Remove
+import androidx.compose.material.icons.filled.Repeat
+import androidx.compose.material.icons.filled.RepeatOne
 import androidx.compose.material.icons.filled.RestartAlt
 import androidx.compose.material.icons.filled.Restore
+import androidx.compose.material.icons.filled.Shuffle
 import androidx.compose.material.icons.filled.Star
 import androidx.compose.material.icons.filled.VolumeOff
 import androidx.compose.material.icons.filled.VolumeUp
@@ -101,6 +104,7 @@ import com.example.data.GameKeyBindings
 import com.example.data.LeaderboardEntry
 import com.example.data.MAX_PLAYER_ROSTER_SIZE
 import com.example.data.MAX_PLAYLIST_SIZE
+import com.example.data.PlaylistPlayMode
 import com.example.data.PlaylistTrack
 import com.example.data.UiState
 import com.example.game.GameMode
@@ -167,6 +171,8 @@ fun ReadyOverlay(
     onOpenLeaderboard: () -> Unit,
     keyBindings: GameKeyBindings = GameKeyBindings.defaults(),
     onEditKeyBindings: () -> Unit = {},
+    repeatSingleTrack: Boolean = false,
+    playlistPlayMode: PlaylistPlayMode = if (repeatSingleTrack) PlaylistPlayMode.REPEAT_ONE else PlaylistPlayMode.ORDER,
 ) {
     var customTargetDraft by remember {
         mutableStateOf(
@@ -769,6 +775,8 @@ fun ReadyOverlay(
                 notice = customMusicNotice,
                 onToggleUsePlaylist = onToggleUseCustomPlaylist,
                 onEditPlaylist = onEditPlaylist,
+                repeatSingleTrack = repeatSingleTrack,
+                playlistPlayMode = playlistPlayMode,
             )
 
             Spacer(modifier = Modifier.height(10.dp))
@@ -1186,6 +1194,8 @@ fun PauseOverlay(
     onReturnToTitle: () -> Unit,
     keyBindings: GameKeyBindings = GameKeyBindings.defaults(),
     onEditKeyBindings: () -> Unit = {},
+    repeatSingleTrack: Boolean = false,
+    playlistPlayMode: PlaylistPlayMode = if (repeatSingleTrack) PlaylistPlayMode.REPEAT_ONE else PlaylistPlayMode.ORDER,
 ) {
     BackHandler(onBack = onResume)
     val pauseContext = LocalContext.current
@@ -1289,6 +1299,8 @@ fun PauseOverlay(
                 notice = customMusicNotice,
                 onToggleUsePlaylist = onToggleUseCustomPlaylist,
                 onEditPlaylist = onEditPlaylist,
+                repeatSingleTrack = repeatSingleTrack,
+                playlistPlayMode = playlistPlayMode,
             )
             if (pauseIsTv) {
                 Spacer(modifier = Modifier.height(10.dp))
@@ -1775,6 +1787,8 @@ private fun CustomMusicCard(
     notice: CustomMusicNotice?,
     onToggleUsePlaylist: (Boolean) -> Unit,
     onEditPlaylist: () -> Unit,
+    repeatSingleTrack: Boolean = false,
+    playlistPlayMode: PlaylistPlayMode = if (repeatSingleTrack) PlaylistPlayMode.REPEAT_ONE else PlaylistPlayMode.ORDER,
 ) {
     val activePlaylist = useCustomPlaylist && playlistCount > 0
     Column(
@@ -1822,7 +1836,14 @@ private fun CustomMusicCard(
                     val statusSub = when {
                         useCustomPlaylist && playlistCount > 0 -> {
                             if (currentTrackIndex in 0 until playlistCount) {
-                                stringResource(R.string.music_sub_playing, currentTrackIndex + 1, playlistCount)
+                                when (playlistPlayMode) {
+                                    PlaylistPlayMode.REPEAT_ONE ->
+                                        stringResource(R.string.music_sub_repeat_one, currentTrackIndex + 1, playlistCount)
+                                    PlaylistPlayMode.SHUFFLE ->
+                                        stringResource(R.string.music_sub_shuffle, currentTrackIndex + 1, playlistCount)
+                                    PlaylistPlayMode.ORDER ->
+                                        stringResource(R.string.music_sub_playing, currentTrackIndex + 1, playlistCount)
+                                }
                             } else {
                                 stringResource(R.string.music_sub_ready, playlistCount, MAX_PLAYLIST_SIZE)
                             }
@@ -1896,8 +1917,12 @@ fun PlaylistEditorOverlay(
     tracks: List<PlaylistTrack>,
     currentTrackIndex: Int,
     useCustomPlaylist: Boolean,
+    repeatSingleTrack: Boolean,
+    playlistPlayMode: PlaylistPlayMode = if (repeatSingleTrack) PlaylistPlayMode.REPEAT_ONE else PlaylistPlayMode.ORDER,
     notice: CustomMusicNotice?,
     onAddMp3: () -> Unit,
+    onToggleRepeatSingle: () -> Unit,
+    onSelectTrack: (Int) -> Unit,
     onMoveTrackUp: (String) -> Unit,
     onMoveTrackDown: (String) -> Unit,
     onRemoveTrack: (String) -> Unit,
@@ -2019,6 +2044,77 @@ fun PlaylistEditorOverlay(
                 }
             }
 
+            Spacer(modifier = Modifier.height(8.dp))
+
+            // 3-way playback mode cycle: Loop All in Order -> Repeat Single Track -> Shuffle
+            val isModeHighlighted = playlistPlayMode != PlaylistPlayMode.ORDER
+            val modeAccent = when (playlistPlayMode) {
+                PlaylistPlayMode.REPEAT_ONE -> GoldRank
+                PlaylistPlayMode.SHUFFLE -> SuccessGreen
+                PlaylistPlayMode.ORDER -> TextCyanLabel
+            }
+            val modeIcon = when (playlistPlayMode) {
+                PlaylistPlayMode.REPEAT_ONE -> Icons.Filled.RepeatOne
+                PlaylistPlayMode.SHUFFLE -> Icons.Filled.Shuffle
+                PlaylistPlayMode.ORDER -> Icons.Filled.Repeat
+            }
+            val modeLabelRes = when (playlistPlayMode) {
+                PlaylistPlayMode.REPEAT_ONE -> R.string.playlist_repeat_single_on
+                PlaylistPlayMode.SHUFFLE -> R.string.playlist_shuffle_on
+                PlaylistPlayMode.ORDER -> R.string.playlist_repeat_all_on
+            }
+            val modeBadgeRes = when (playlistPlayMode) {
+                PlaylistPlayMode.REPEAT_ONE -> R.string.playlist_repeat_badge_one
+                PlaylistPlayMode.SHUFFLE -> R.string.playlist_repeat_badge_shuffle
+                PlaylistPlayMode.ORDER -> R.string.playlist_repeat_badge_all
+            }
+            Row(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .height(48.dp)
+                    .tvFocusHighlight(RoundedCornerShape(10.dp))
+                    .clip(RoundedCornerShape(10.dp))
+                    .background(if (isModeHighlighted) Color(0xFF24345E) else Color(0xFF0A1D47))
+                    .border(1.dp, HudBorderCyan.copy(alpha = 0.45f), RoundedCornerShape(10.dp))
+                    .clickable(onClick = onToggleRepeatSingle)
+                    .padding(horizontal = 12.dp)
+                    .testTag("playlist_repeat_single_toggle"),
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.SpaceBetween,
+            ) {
+                Row(
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(8.dp),
+                    modifier = Modifier.weight(1f),
+                ) {
+                    Icon(
+                        imageVector = modeIcon,
+                        contentDescription = null,
+                        tint = modeAccent,
+                        modifier = Modifier.size(18.dp),
+                    )
+                    Text(
+                        text = stringResource(modeLabelRes),
+                        color = if (isModeHighlighted) modeAccent else TextWhiteDigit,
+                        fontWeight = FontWeight.Bold,
+                        fontSize = 12.sp,
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis,
+                    )
+                }
+                Text(
+                    text = stringResource(modeBadgeRes),
+                    color = if (isModeHighlighted) Color(0xFF041736) else TextCyanLabel,
+                    fontFamily = JetBrainsMonoFontFamily,
+                    fontWeight = FontWeight.Bold,
+                    fontSize = 10.sp,
+                    modifier = Modifier
+                        .clip(RoundedCornerShape(6.dp))
+                        .background(if (isModeHighlighted) modeAccent else Color(0xFF14316B))
+                        .padding(horizontal = 8.dp, vertical = 3.dp),
+                )
+            }
+
             if (notice != null) {
                 Spacer(modifier = Modifier.height(6.dp))
                 Text(
@@ -2058,110 +2154,139 @@ fun PlaylistEditorOverlay(
                     verticalArrangement = Arrangement.spacedBy(6.dp),
                 ) {
                     itemsIndexed(tracks, key = { _, item -> item.id }) { idx, track ->
-                        val isPlayingThis = useCustomPlaylist && idx == currentTrackIndex
+                        val isPlayingThis = idx == currentTrackIndex && (useCustomPlaylist || tracks.isNotEmpty())
+                        val isActivelyPlaying = useCustomPlaylist && idx == currentTrackIndex
                         val canMoveUp = idx > 0
                         val canMoveDown = idx < tracks.lastIndex
-                        Row(
+                        Column(
                             modifier = Modifier
                                 .fillMaxWidth()
+                                .tvFocusHighlight(RoundedCornerShape(10.dp))
                                 .clip(RoundedCornerShape(10.dp))
-                                .background(if (isPlayingThis) Color(0xFF1E3E82) else Color(0xFF0A1D47))
+                                .background(if (isActivelyPlaying) Color(0xFF1E3E82) else Color(0xFF0A1D47))
                                 .border(
-                                    width = if (isPlayingThis) 1.5.dp else 1.dp,
-                                    color = if (isPlayingThis) GoldRank else HudBorderCyan.copy(alpha = 0.35f),
+                                    width = 1.dp,
+                                    color = HudBorderCyan.copy(alpha = 0.45f),
                                     shape = RoundedCornerShape(10.dp),
                                 )
-                                .padding(start = 8.dp, end = 2.dp, top = 4.dp, bottom = 4.dp),
-                            verticalAlignment = Alignment.CenterVertically,
-                            horizontalArrangement = Arrangement.spacedBy(6.dp),
+                                .clickable { onSelectTrack(idx) }
+                                .padding(start = 10.dp, end = 4.dp, top = 8.dp, bottom = 2.dp)
+                                .testTag("playlist_track_row_$idx"),
                         ) {
-                            Box(
-                                modifier = Modifier
-                                    .size(24.dp)
-                                    .clip(CircleShape)
-                                    .background(if (isPlayingThis) GoldRank.copy(alpha = 0.25f) else Color(0xFF16336B))
-                                    .border(1.dp, if (isPlayingThis) GoldRank else HudBorderCyan.copy(alpha = 0.55f), CircleShape),
-                                contentAlignment = Alignment.Center,
+                            // Top row: track number + FULL song name with maximum horizontal space
+                            Row(
+                                modifier = Modifier.fillMaxWidth(),
+                                verticalAlignment = Alignment.CenterVertically,
+                                horizontalArrangement = Arrangement.spacedBy(8.dp),
                             ) {
-                                Text(
-                                    text = "${idx + 1}",
-                                    color = if (isPlayingThis) GoldRank else TextCyanLabel,
-                                    fontFamily = OrbitronFontFamily,
-                                    fontWeight = FontWeight.Bold,
-                                    fontSize = 11.sp,
-                                )
-                            }
-                            Column(modifier = Modifier.weight(1f)) {
+                                Box(
+                                    modifier = Modifier
+                                        .size(24.dp)
+                                        .clip(CircleShape)
+                                        .background(if (isActivelyPlaying) GoldRank.copy(alpha = 0.25f) else Color(0xFF16336B))
+                                        .border(1.dp, if (isActivelyPlaying) GoldRank else HudBorderCyan.copy(alpha = 0.55f), CircleShape),
+                                    contentAlignment = Alignment.Center,
+                                ) {
+                                    Text(
+                                        text = "${idx + 1}",
+                                        color = if (isActivelyPlaying) GoldRank else TextCyanLabel,
+                                        fontFamily = OrbitronFontFamily,
+                                        fontWeight = FontWeight.Bold,
+                                        fontSize = 10.sp,
+                                    )
+                                }
                                 Text(
                                     text = track.displayName,
-                                    color = if (isPlayingThis) GoldRank else TextWhiteDigit,
+                                    color = if (isActivelyPlaying) GoldRank else TextWhiteDigit,
                                     fontWeight = FontWeight.Bold,
-                                    fontSize = 12.sp,
+                                    fontSize = 13.sp,
                                     maxLines = 1,
                                     overflow = TextOverflow.Ellipsis,
+                                    modifier = Modifier.weight(1f),
                                 )
-                                if (isPlayingThis) {
-                                    Text(
-                                        text = stringResource(R.string.playlist_current_track),
-                                        color = GoldRank.copy(alpha = 0.9f),
-                                        fontSize = 9.sp,
-                                    )
-                                }
                             }
+                            // Bottom row: status hint on left + accessible 48dp reorder/remove icons on right
                             Row(
+                                modifier = Modifier.fillMaxWidth(),
                                 verticalAlignment = Alignment.CenterVertically,
-                                horizontalArrangement = Arrangement.spacedBy(0.dp),
+                                horizontalArrangement = Arrangement.SpaceBetween,
                             ) {
-                                Box(
+                                Text(
+                                    text = when {
+                                        isActivelyPlaying && playlistPlayMode == PlaylistPlayMode.REPEAT_ONE ->
+                                            stringResource(R.string.playlist_current_repeat_one)
+                                        isActivelyPlaying && playlistPlayMode == PlaylistPlayMode.SHUFFLE ->
+                                            stringResource(R.string.playlist_current_shuffle)
+                                        isActivelyPlaying ->
+                                            stringResource(R.string.playlist_current_track)
+                                        isPlayingThis && playlistPlayMode == PlaylistPlayMode.REPEAT_ONE ->
+                                            stringResource(R.string.playlist_selected_repeat_one)
+                                        else ->
+                                            stringResource(R.string.playlist_tap_to_select)
+                                    },
+                                    color = if (isActivelyPlaying) GoldRank.copy(alpha = 0.92f) else TextMutedBlue.copy(alpha = 0.72f),
+                                    fontSize = 10.sp,
+                                    maxLines = 1,
+                                    overflow = TextOverflow.Ellipsis,
                                     modifier = Modifier
-                                        .minimumInteractiveComponentSize()
-                                        .size(30.dp)
-                                        .tvFocusHighlight(CircleShape)
-                                        .clip(CircleShape)
-                                        .clickable(enabled = canMoveUp) { onMoveTrackUp(track.id) }
-                                        .testTag("playlist_up_$idx"),
-                                    contentAlignment = Alignment.Center,
+                                        .weight(1f)
+                                        .padding(start = 32.dp),
+                                )
+                                Row(
+                                    verticalAlignment = Alignment.CenterVertically,
+                                    horizontalArrangement = Arrangement.spacedBy(0.dp),
                                 ) {
-                                    Icon(
-                                        imageVector = Icons.Filled.KeyboardArrowUp,
-                                        contentDescription = stringResource(R.string.cd_move_up, track.displayName),
-                                        tint = if (canMoveUp) TextCyanLabel else TextMutedBlue.copy(alpha = 0.28f),
-                                        modifier = Modifier.size(20.dp),
-                                    )
-                                }
-                                Box(
-                                    modifier = Modifier
-                                        .minimumInteractiveComponentSize()
-                                        .size(30.dp)
-                                        .tvFocusHighlight(CircleShape)
-                                        .clip(CircleShape)
-                                        .clickable(enabled = canMoveDown) { onMoveTrackDown(track.id) }
-                                        .testTag("playlist_down_$idx"),
-                                    contentAlignment = Alignment.Center,
-                                ) {
-                                    Icon(
-                                        imageVector = Icons.Filled.KeyboardArrowDown,
-                                        contentDescription = stringResource(R.string.cd_move_down, track.displayName),
-                                        tint = if (canMoveDown) TextCyanLabel else TextMutedBlue.copy(alpha = 0.28f),
-                                        modifier = Modifier.size(20.dp),
-                                    )
-                                }
-                                Box(
-                                    modifier = Modifier
-                                        .minimumInteractiveComponentSize()
-                                        .size(30.dp)
-                                        .tvFocusHighlight(CircleShape)
-                                        .clip(CircleShape)
-                                        .clickable { onRemoveTrack(track.id) }
-                                        .testTag("playlist_remove_$idx"),
-                                    contentAlignment = Alignment.Center,
-                                ) {
-                                    Icon(
-                                        imageVector = Icons.Filled.Remove,
-                                        contentDescription = stringResource(R.string.cd_remove_track, track.displayName),
-                                        tint = ErrorCoral,
-                                        modifier = Modifier.size(20.dp),
-                                    )
+                                    Box(
+                                        modifier = Modifier
+                                            .minimumInteractiveComponentSize()
+                                            .size(30.dp)
+                                            .tvFocusHighlight(CircleShape)
+                                            .clip(CircleShape)
+                                            .clickable(enabled = canMoveUp) { onMoveTrackUp(track.id) }
+                                            .testTag("playlist_up_$idx"),
+                                        contentAlignment = Alignment.Center,
+                                    ) {
+                                        Icon(
+                                            imageVector = Icons.Filled.KeyboardArrowUp,
+                                            contentDescription = stringResource(R.string.cd_move_up, track.displayName),
+                                            tint = if (canMoveUp) TextCyanLabel else TextMutedBlue.copy(alpha = 0.28f),
+                                            modifier = Modifier.size(20.dp),
+                                        )
+                                    }
+                                    Box(
+                                        modifier = Modifier
+                                            .minimumInteractiveComponentSize()
+                                            .size(30.dp)
+                                            .tvFocusHighlight(CircleShape)
+                                            .clip(CircleShape)
+                                            .clickable(enabled = canMoveDown) { onMoveTrackDown(track.id) }
+                                            .testTag("playlist_down_$idx"),
+                                        contentAlignment = Alignment.Center,
+                                    ) {
+                                        Icon(
+                                            imageVector = Icons.Filled.KeyboardArrowDown,
+                                            contentDescription = stringResource(R.string.cd_move_down, track.displayName),
+                                            tint = if (canMoveDown) TextCyanLabel else TextMutedBlue.copy(alpha = 0.28f),
+                                            modifier = Modifier.size(20.dp),
+                                        )
+                                    }
+                                    Box(
+                                        modifier = Modifier
+                                            .minimumInteractiveComponentSize()
+                                            .size(30.dp)
+                                            .tvFocusHighlight(CircleShape)
+                                            .clip(CircleShape)
+                                            .clickable { onRemoveTrack(track.id) }
+                                            .testTag("playlist_remove_$idx"),
+                                        contentAlignment = Alignment.Center,
+                                    ) {
+                                        Icon(
+                                            imageVector = Icons.Filled.Remove,
+                                            contentDescription = stringResource(R.string.cd_remove_track, track.displayName),
+                                            tint = ErrorCoral,
+                                            modifier = Modifier.size(20.dp),
+                                        )
+                                    }
                                 }
                             }
                         }

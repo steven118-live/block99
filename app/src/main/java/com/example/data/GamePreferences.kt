@@ -17,6 +17,18 @@ import org.json.JSONArray
 private val Context.gamePrefsDataStore by preferencesDataStore(name = "neon_blocks_99_prefs")
 const val MAX_PLAYER_ROSTER_SIZE = 20
 
+enum class PlaylistPlayMode {
+    ORDER,
+    REPEAT_ONE,
+    SHUFFLE;
+
+    fun next(): PlaylistPlayMode = when (this) {
+        ORDER -> REPEAT_ONE
+        REPEAT_ONE -> SHUFFLE
+        SHUFFLE -> ORDER
+    }
+}
+
 data class LocalGameSettings(
     val playerName: String = "方塊玩家",
     val playerRoster: List<String> = emptyList(),
@@ -32,6 +44,8 @@ data class LocalGameSettings(
     val milestonePopupEnabled: Boolean = true,
     val customMusicName: String = "",
     val useCustomPlaylist: Boolean = false,
+    val repeatSingleTrack: Boolean = false,
+    val playMode: PlaylistPlayMode = PlaylistPlayMode.ORDER,
     val appLanguageTag: String = "",
     val keyBindings: GameKeyBindings = GameKeyBindings.defaults(),
 )
@@ -51,6 +65,8 @@ class GamePreferences(private val context: Context) {
     private val keyMilestonePopupEnabled = booleanPreferencesKey("milestone_popup_enabled")
     private val keyCustomMusicName = stringPreferencesKey("custom_music_name")
     private val keyUseCustomPlaylist = booleanPreferencesKey("use_custom_playlist")
+    private val keyRepeatSingleTrack = booleanPreferencesKey("repeat_single_track")
+    private val keyPlaylistPlayMode = stringPreferencesKey("playlist_play_mode")
     private val keyAppLanguageTag = stringPreferencesKey("app_language_tag")
     private val keyCustomKeyBindings = stringPreferencesKey("custom_key_bindings")
 
@@ -80,6 +96,12 @@ class GamePreferences(private val context: Context) {
             milestonePopupEnabled = prefs[keyMilestonePopupEnabled] ?: true,
             customMusicName = prefs[keyCustomMusicName].orEmpty(),
             useCustomPlaylist = prefs[keyUseCustomPlaylist] ?: false,
+            repeatSingleTrack = (prefs[keyPlaylistPlayMode]?.let { raw ->
+                PlaylistPlayMode.entries.firstOrNull { it.name == raw }
+            } ?: if (prefs[keyRepeatSingleTrack] == true) PlaylistPlayMode.REPEAT_ONE else PlaylistPlayMode.ORDER) == PlaylistPlayMode.REPEAT_ONE,
+            playMode = prefs[keyPlaylistPlayMode]?.let { raw ->
+                PlaylistPlayMode.entries.firstOrNull { it.name == raw }
+            } ?: if (prefs[keyRepeatSingleTrack] == true) PlaylistPlayMode.REPEAT_ONE else PlaylistPlayMode.ORDER,
             appLanguageTag = prefs[keyAppLanguageTag].orEmpty(),
             keyBindings = GameKeyBindings.decodeJson(prefs[keyCustomKeyBindings]),
         )
@@ -154,6 +176,17 @@ class GamePreferences(private val context: Context) {
     suspend fun setUseCustomPlaylist(enabled: Boolean) {
         context.gamePrefsDataStore.edit { prefs ->
             prefs[keyUseCustomPlaylist] = enabled
+        }
+    }
+
+    suspend fun setRepeatSingleTrack(enabled: Boolean) {
+        setPlaylistPlayMode(if (enabled) PlaylistPlayMode.REPEAT_ONE else PlaylistPlayMode.ORDER)
+    }
+
+    suspend fun setPlaylistPlayMode(mode: PlaylistPlayMode) {
+        context.gamePrefsDataStore.edit { prefs ->
+            prefs[keyPlaylistPlayMode] = mode.name
+            prefs[keyRepeatSingleTrack] = (mode == PlaylistPlayMode.REPEAT_ONE)
         }
     }
 

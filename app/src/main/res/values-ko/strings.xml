@@ -120,11 +120,11 @@
     <string name="cd_close_playlist">편집 닫기</string>
     <string name="playlist_editor_hint">스위치를 켜면 순서대로 반복 재생(최대 %1$d곡). 메인 Reset은 목록을 유지합니다.</string>
     <string name="btn_add_mp3">+ 음악 추가</string>
-    <string name="btn_playlist_full">최대 10곡</string>
+    <string name="btn_playlist_full">최대 50곡</string>
     <string name="cd_add_mp3">음악 파일 추가</string>
     <string name="cd_reset_playlist">목록 비우기</string>
     <string name="playlist_empty">음악 파일이 없습니다
-위의 "+ 음악 추가"로 MP3/AAC/WAV/M4A/OGG/FLAC 추가 (최대 10곡)</string>
+위의 "+ 음악 추가"로 MP3/AAC/WAV/M4A/OGG/FLAC 추가 (최대 50곡)</string>
     <string name="playlist_current_track">현재 곡</string>
     <string name="cd_move_up">%1$s 위로 이동</string>
     <string name="cd_move_down">%1$s 아래로 이동</string>
@@ -242,4 +242,20 @@ MP3, AAC, WAV, M4A, OGG, FLAC 파일을 넣은 뒤 다시 검색을 눌러주세
     <string name="tv_hint_move_right">오른쪽 이동</string>
     <string name="cd_close_keybind">키 설정 닫기</string>
     <string name="btn_reset_default_keys">기본값</string>
+
+    <!-- Playlist Repeat One & Select All -->
+    <string name="tv_mp3_select_all">전체 선택</string>
+    <string name="tv_mp3_deselect_all">선택 해제</string>
+    <string name="music_sub_repeat_one">한 곡 반복 (%1$d/%2$d곡) · 기본 효과음</string>
+    <string name="playlist_repeat_single_on">재생 모드: 한 곡 반복</string>
+    <string name="playlist_repeat_all_on">재생 모드: 전체 순차 반복</string>
+    <string name="playlist_repeat_badge_one">1곡</string>
+    <string name="playlist_repeat_badge_all">전체</string>
+    <string name="playlist_current_repeat_one">현재 곡 • 한 곡 반복 중</string>
+    <string name="playlist_selected_repeat_one">선택됨 • 한 곡 반복</string>
+    <string name="playlist_tap_to_select">눌러서 이 곡 재생</string>
+    <string name="music_sub_shuffle">셔플 재생 (%1$d/%2$d곡) · 기본 효과음</string>
+    <string name="playlist_shuffle_on">재생 모드: 셔플 재생</string>
+    <string name="playlist_repeat_badge_shuffle">셔플</string>
+    <string name="playlist_current_shuffle">현재 곡 • 셔플 재생 중</string>
 </resources>

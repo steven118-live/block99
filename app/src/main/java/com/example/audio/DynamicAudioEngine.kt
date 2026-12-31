@@ -4,6 +4,7 @@ import android.media.AudioAttributes
 import android.media.AudioFormat
 import android.media.AudioTrack
 import android.media.MediaPlayer
+import com.example.data.PlaylistPlayMode
 import com.example.game.GameEvent
 import com.example.game.LevelCurve
 import java.io.File
@@ -54,6 +55,9 @@ class DynamicAudioEngine {
     private var useCustomPlaylist = false
 
     @Volatile
+    private var playMode: PlaylistPlayMode = PlaylistPlayMode.ORDER
+
+    @Volatile
     private var customMusicActive = false
 
     private val mediaLock = Any()
@@ -62,6 +66,8 @@ class DynamicAudioEngine {
     private var preparedFilePath: String? = null
     private var playlistFiles: List<File> = emptyList()
     private var currentTrackIndex = 0
+    private val shuffleBag = mutableListOf<Int>()
+    private val shuffleRng = Random(System.currentTimeMillis())
     private var onTrackChanged: ((Int) -> Unit)? = null
 
     private var audioThread: Thread? = null
@@ -161,14 +167,48 @@ class DynamicAudioEngine {
      * Call from a background thread (e.g., Dispatchers.IO) because MediaPlayer.prepare() is synchronous.
      * All synth SFX remain completely unchanged regardless of this setting.
      */
+    fun setRepeatSingleTrack(enabled: Boolean) {
+        setPlayMode(if (enabled) PlaylistPlayMode.REPEAT_ONE else PlaylistPlayMode.ORDER)
+    }
+
+    fun setPlayMode(mode: PlaylistPlayMode) {
+        synchronized(mediaLock) {
+            playMode = mode
+            shuffleBag.clear()
+            try {
+                customPlayer?.isLooping = (mode == PlaylistPlayMode.REPEAT_ONE) || (playlistFiles.size == 1)
+            } catch (_: Throwable) {
+                // Safe ignore
+            }
+        }
+    }
+
+    fun selectTrack(index: Int) {
+        synchronized(mediaLock) {
+            if (playlistFiles.isEmpty()) return
+            val target = index.coerceIn(0, playlistFiles.lastIndex)
+            currentTrackIndex = target
+            shuffleBag.remove(target)
+            if (useCustomPlaylist) {
+                prepareTrackLocked(startIndex = target, autoSkip = false)
+            } else {
+                onTrackChanged?.invoke(target)
+            }
+        }
+    }
+
     fun configurePlaylist(
         files: List<File>,
         usePlaylist: Boolean,
         resetToFirst: Boolean = false,
+        repeatSingle: Boolean = playMode == PlaylistPlayMode.REPEAT_ONE,
+        mode: PlaylistPlayMode? = null,
     ): Boolean = synchronized(mediaLock) {
         val validFiles = files.filter { it.exists() && it.length() > 0L }
         playlistFiles = validFiles
         useCustomPlaylist = usePlaylist
+        playMode = mode ?: if (repeatSingle) PlaylistPlayMode.REPEAT_ONE else playMode
+        shuffleBag.clear()
 
         if (!usePlaylist || validFiles.isEmpty()) {
             releaseCustomPlayerLocked()
@@ -187,7 +227,7 @@ class DynamicAudioEngine {
         if (existingPreparedIndex >= 0) {
             currentTrackIndex = existingPreparedIndex
             try {
-                customPlayer?.isLooping = validFiles.size == 1
+                customPlayer?.isLooping = (playMode == PlaylistPlayMode.REPEAT_ONE) || validFiles.size == 1
             } catch (_: Throwable) {
                 // Safe ignore
             }
@@ -197,10 +237,11 @@ class DynamicAudioEngine {
             return@synchronized true
         }
 
-        val targetIndex = if (resetToFirst || currentTrackIndex !in validFiles.indices) {
-            0
-        } else {
-            currentTrackIndex
+        val targetIndex = when {
+            resetToFirst && playMode == PlaylistPlayMode.SHUFFLE && validFiles.size > 1 ->
+                pickNextShuffleIndexLocked(validFiles.size, excludeIndex = -1)
+            resetToFirst || currentTrackIndex !in validFiles.indices -> 0
+            else -> currentTrackIndex
         }
         prepareTrackLocked(startIndex = targetIndex, autoSkip = true)
     }
@@ -208,17 +249,39 @@ class DynamicAudioEngine {
     fun restartMusicFromBeginning() {
         synchronized(mediaLock) {
             if (!useCustomPlaylist || playlistFiles.isEmpty()) return
-            if (currentTrackIndex == 0 && customPlayerPrepared) {
+            val targetIdx = if (playMode != PlaylistPlayMode.ORDER && currentTrackIndex in playlistFiles.indices) {
+                currentTrackIndex
+            } else if (playMode == PlaylistPlayMode.SHUFFLE && playlistFiles.size > 1) {
+                pickNextShuffleIndexLocked(playlistFiles.size, excludeIndex = -1)
+            } else {
+                0
+            }
+            if (currentTrackIndex == targetIdx && customPlayerPrepared) {
                 try {
                     customPlayer?.seekTo(0)
                     syncCustomPlayerStateLocked()
                 } catch (_: Throwable) {
-                    prepareTrackLocked(startIndex = 0, autoSkip = true)
+                    prepareTrackLocked(startIndex = targetIdx, autoSkip = true)
                 }
             } else {
-                prepareTrackLocked(startIndex = 0, autoSkip = true)
+                prepareTrackLocked(startIndex = targetIdx, autoSkip = true)
             }
         }
+    }
+
+    private fun pickNextShuffleIndexLocked(size: Int, excludeIndex: Int): Int {
+        if (size <= 1) return 0
+        if (shuffleBag.isEmpty()) {
+            shuffleBag.addAll(0 until size)
+            shuffleBag.shuffle(shuffleRng)
+            if (excludeIndex in 0 until size && shuffleBag.first() == excludeIndex && shuffleBag.size > 1) {
+                val swapIdx = shuffleBag.lastIndex
+                val tmp = shuffleBag[0]
+                shuffleBag[0] = shuffleBag[swapIdx]
+                shuffleBag[swapIdx] = tmp
+            }
+        }
+        return shuffleBag.removeAt(0).coerceIn(0, size - 1)
     }
 
     private fun prepareTrackLocked(startIndex: Int, autoSkip: Boolean): Boolean {
@@ -244,13 +307,23 @@ class DynamicAudioEngine {
                             .build(),
                     )
                     setDataSource(file.absolutePath)
-                    isLooping = (list.size == 1)
+                    isLooping = (playMode == PlaylistPlayMode.REPEAT_ONE) || (list.size == 1)
                     setVolume(0.78f, 0.78f)
                     setOnCompletionListener {
                         synchronized(mediaLock) {
                             if (!useCustomPlaylist || playlistFiles.isEmpty()) return@synchronized
-                            val nextIdx = (currentTrackIndex + 1) % playlistFiles.size
-                            prepareTrackLocked(startIndex = nextIdx, autoSkip = true)
+                            val nextIdx = when (playMode) {
+                                PlaylistPlayMode.REPEAT_ONE ->
+                                    if (currentTrackIndex in playlistFiles.indices) currentTrackIndex else 0
+                                PlaylistPlayMode.SHUFFLE ->
+                                    pickNextShuffleIndexLocked(playlistFiles.size, excludeIndex = currentTrackIndex)
+                                PlaylistPlayMode.ORDER ->
+                                    (currentTrackIndex + 1) % playlistFiles.size
+                            }
+                            prepareTrackLocked(
+                                startIndex = nextIdx,
+                                autoSkip = playMode != PlaylistPlayMode.REPEAT_ONE,
+                            )
                         }
                     }
                     setOnErrorListener { _, _, _ ->

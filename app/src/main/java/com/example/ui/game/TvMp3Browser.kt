@@ -41,6 +41,7 @@ import androidx.compose.material.icons.filled.Close
 import androidx.compose.material.icons.filled.Folder
 import androidx.compose.material.icons.filled.MusicNote
 import androidx.compose.material.icons.filled.Refresh
+import androidx.compose.material.icons.filled.SelectAll
 import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.CircularProgressIndicator
@@ -74,6 +75,7 @@ import androidx.compose.ui.unit.sp
 import androidx.core.content.ContextCompat
 import com.example.R
 import com.example.data.MAX_PLAYLIST_SIZE
+import com.example.data.SelectedAudioEntry
 import com.example.data.isSupportedAudioFile
 import com.example.ui.theme.ChakraPetchFontFamily
 import com.example.ui.theme.ErrorCoral
@@ -306,7 +308,7 @@ private fun formatFileSizeShort(bytes: Long): String {
 @Composable
 fun TvMp3BrowserOverlay(
     currentTrackCount: Int,
-    onAddSelected: (List<Uri>) -> Unit,
+    onAddSelected: (List<SelectedAudioEntry>) -> Unit,
     onDismiss: () -> Unit,
 ) {
     BackHandler(onBack = onDismiss)
@@ -327,8 +329,12 @@ fun TvMp3BrowserOverlay(
     var currentDir by remember { mutableStateOf<File?>(null) }
     var dirSubfolders by remember { mutableStateOf<List<File>>(emptyList()) }
     var dirAudioFiles by remember { mutableStateOf<List<LocalMp3Item>>(emptyList()) }
-    val selectedUris = remember { mutableStateListOf<Uri>() }
+    val selectedEntries = remember { mutableStateListOf<SelectedAudioEntry>() }
     val remainingSlots = (MAX_PLAYLIST_SIZE - currentTrackCount).coerceAtLeast(0)
+    val selectedKeySet = selectedEntries.map { it.uri.toString() }.toSet()
+    val visibleAudioItems = if (activeTab == BrowserTab.FOLDERS) dirAudioFiles else files
+    val allVisibleSelected = visibleAudioItems.isNotEmpty() &&
+        visibleAudioItems.all { it.uri.toString() in selectedKeySet }
 
     val initialFocus = remember { FocusRequester() }
 
@@ -420,7 +426,7 @@ fun TvMp3BrowserOverlay(
             }
 
             Text(
-                text = stringResource(R.string.tv_mp3_browser_slots, selectedUris.size, remainingSlots),
+                text = stringResource(R.string.tv_mp3_browser_slots, selectedEntries.size, remainingSlots),
                 color = TextMutedBlue,
                 fontSize = 11.sp,
                 modifier = Modifier.fillMaxWidth(),
@@ -464,23 +470,81 @@ fun TvMp3BrowserOverlay(
 
             Spacer(modifier = Modifier.height(8.dp))
 
-            // Rescan button (full width; File Manager removed per request)
-            OutlinedButton(
-                onClick = {
-                    if (hasPermission) scanTrigger++ else permissionLauncher.launch(permission)
-                },
-                shape = RoundedCornerShape(10.dp),
-                border = BorderStroke(1.dp, HudBorderCyan.copy(alpha = 0.45f)),
-                contentPadding = PaddingValues(horizontal = 12.dp),
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .height(48.dp)
-                    .tvFocusHighlight(RoundedCornerShape(10.dp))
-                    .testTag("tv_mp3_rescan_button"),
+            // Rescan + one-tap Select All / Deselect All
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.spacedBy(8.dp),
             ) {
-                Icon(Icons.Filled.Refresh, contentDescription = null, tint = TextCyanLabel, modifier = Modifier.size(18.dp))
-                Spacer(modifier = Modifier.width(6.dp))
-                Text(stringResource(R.string.tv_mp3_rescan), color = TextCyanLabel, fontWeight = FontWeight.Bold, fontSize = 12.sp, maxLines = 1)
+                OutlinedButton(
+                    onClick = {
+                        if (hasPermission) scanTrigger++ else permissionLauncher.launch(permission)
+                    },
+                    shape = RoundedCornerShape(10.dp),
+                    border = BorderStroke(1.dp, HudBorderCyan.copy(alpha = 0.45f)),
+                    contentPadding = PaddingValues(horizontal = 10.dp),
+                    modifier = Modifier
+                        .weight(1f)
+                        .height(48.dp)
+                        .tvFocusHighlight(RoundedCornerShape(10.dp))
+                        .testTag("tv_mp3_rescan_button"),
+                ) {
+                    Icon(Icons.Filled.Refresh, contentDescription = null, tint = TextCyanLabel, modifier = Modifier.size(18.dp))
+                    Spacer(modifier = Modifier.width(4.dp))
+                    Text(stringResource(R.string.tv_mp3_rescan), color = TextCyanLabel, fontWeight = FontWeight.Bold, fontSize = 12.sp, maxLines = 1)
+                }
+                val canToggleAll = hasPermission && !isScanning && visibleAudioItems.isNotEmpty() &&
+                    (allVisibleSelected || selectedEntries.size < remainingSlots)
+                OutlinedButton(
+                    onClick = {
+                        if (allVisibleSelected) {
+                            val visibleSet = visibleAudioItems.map { it.uri.toString() }.toSet()
+                            selectedEntries.removeAll { it.uri.toString() in visibleSet }
+                        } else {
+                            val existing = selectedEntries.map { it.uri.toString() }.toMutableSet()
+                            for (item in visibleAudioItems) {
+                                if (selectedEntries.size >= remainingSlots) break
+                                val key = item.uri.toString()
+                                if (existing.add(key)) {
+                                    selectedEntries.add(SelectedAudioEntry(item.uri, item.displayName))
+                                }
+                            }
+                        }
+                    },
+                    enabled = canToggleAll,
+                    shape = RoundedCornerShape(10.dp),
+                    border = BorderStroke(1.dp, HudBorderCyan.copy(alpha = 0.45f)),
+                    contentPadding = PaddingValues(horizontal = 10.dp),
+                    modifier = Modifier
+                        .weight(1f)
+                        .height(48.dp)
+                        .tvFocusHighlight(RoundedCornerShape(10.dp))
+                        .testTag("tv_mp3_select_all_button"),
+                ) {
+                    Icon(
+                        imageVector = Icons.Filled.SelectAll,
+                        contentDescription = null,
+                        tint = if (canToggleAll) {
+                            if (allVisibleSelected) GoldRank else SuccessGreen
+                        } else {
+                            TextMutedBlue.copy(alpha = 0.4f)
+                        },
+                        modifier = Modifier.size(18.dp),
+                    )
+                    Spacer(modifier = Modifier.width(4.dp))
+                    Text(
+                        text = stringResource(
+                            if (allVisibleSelected) R.string.tv_mp3_deselect_all else R.string.tv_mp3_select_all,
+                        ),
+                        color = if (canToggleAll) {
+                            if (allVisibleSelected) GoldRank else SuccessGreen
+                        } else {
+                            TextMutedBlue.copy(alpha = 0.4f)
+                        },
+                        fontWeight = FontWeight.Bold,
+                        fontSize = 12.sp,
+                        maxLines = 1,
+                    )
+                }
             }
 
             Spacer(modifier = Modifier.height(10.dp))
@@ -603,16 +667,18 @@ fun TvMp3BrowserOverlay(
                                 )
                             }
                             itemsIndexed(dirAudioFiles, key = { _, item -> item.uri.toString() }) { idx, item ->
+                                val itemKey = item.uri.toString()
+                                val isSelected = itemKey in selectedKeySet
                                 AudioFileSelectableRow(
                                     item = item,
-                                    isSelected = item.uri in selectedUris,
-                                    canSelectMore = selectedUris.size < remainingSlots,
+                                    isSelected = isSelected,
+                                    canSelectMore = selectedEntries.size < remainingSlots,
                                     testTag = "tv_folder_audio_$idx",
                                     onToggle = {
-                                        if (item.uri in selectedUris) {
-                                            selectedUris.remove(item.uri)
-                                        } else if (selectedUris.size < remainingSlots) {
-                                            selectedUris.add(item.uri)
+                                        if (isSelected) {
+                                            selectedEntries.removeAll { it.uri.toString() == itemKey }
+                                        } else if (selectedEntries.size < remainingSlots) {
+                                            selectedEntries.add(SelectedAudioEntry(item.uri, item.displayName))
                                         }
                                     },
                                 )
@@ -648,17 +714,19 @@ fun TvMp3BrowserOverlay(
                         verticalArrangement = Arrangement.spacedBy(6.dp),
                     ) {
                         itemsIndexed(files, key = { _, item -> item.uri.toString() }) { idx, item ->
+                            val itemKey = item.uri.toString()
+                            val isSelected = itemKey in selectedKeySet
                             AudioFileSelectableRow(
                                 item = item,
-                                isSelected = item.uri in selectedUris,
-                                canSelectMore = selectedUris.size < remainingSlots,
+                                isSelected = isSelected,
+                                canSelectMore = selectedEntries.size < remainingSlots,
                                 testTag = "tv_mp3_item_$idx",
                                 modifier = if (idx == 0) Modifier.focusRequester(initialFocus) else Modifier,
                                 onToggle = {
-                                    if (item.uri in selectedUris) {
-                                        selectedUris.remove(item.uri)
-                                    } else if (selectedUris.size < remainingSlots) {
-                                        selectedUris.add(item.uri)
+                                    if (isSelected) {
+                                        selectedEntries.removeAll { it.uri.toString() == itemKey }
+                                    } else if (selectedEntries.size < remainingSlots) {
+                                        selectedEntries.add(SelectedAudioEntry(item.uri, item.displayName))
                                     }
                                 },
                             )
@@ -685,9 +753,9 @@ fun TvMp3BrowserOverlay(
                 ) {
                     Text(stringResource(R.string.tv_mp3_cancel), color = TextMutedBlue, fontWeight = FontWeight.Bold, maxLines = 1)
                 }
-                val canAdd = selectedUris.isNotEmpty()
+                val canAdd = selectedEntries.isNotEmpty()
                 Button(
-                    onClick = { onAddSelected(selectedUris.toList()) },
+                    onClick = { onAddSelected(selectedEntries.toList()) },
                     enabled = canAdd,
                     shape = RoundedCornerShape(12.dp),
                     colors = ButtonDefaults.buttonColors(
@@ -711,7 +779,7 @@ fun TvMp3BrowserOverlay(
                         .testTag("tv_mp3_confirm_add_button"),
                 ) {
                     Text(
-                        text = stringResource(R.string.tv_mp3_add_selected, selectedUris.size),
+                        text = stringResource(R.string.tv_mp3_add_selected, selectedEntries.size),
                         fontWeight = FontWeight.Bold,
                         fontSize = 13.sp,
                         maxLines = 1,
