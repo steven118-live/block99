@@ -283,4 +283,8 @@ MP3 / AAC / WAV / M4A / OGG / FLAC を配置してから「再スキャン」を
     <string name="cd_cycle_play_mode">再生モードを切替</string>
     <string name="btn_preview_play_music">音楽を再生</string>
     <string name="btn_preview_pause_music">再生を停止</string>
+    <string name="notif_music_channel_name">音楽再生</string>
+    <string name="notif_music_channel_desc">通知やロック画面からBGM再生を操作します</string>
+    <string name="notif_music_default_title">内蔵BGM</string>
+    <string name="notif_music_stop">停止</string>
 </resources>

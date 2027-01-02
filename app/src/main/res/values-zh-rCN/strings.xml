@@ -283,4 +283,8 @@
     <string name="cd_cycle_play_mode">切换播放模式</string>
     <string name="btn_preview_play_music">播放音乐</string>
     <string name="btn_preview_pause_music">暂停播放</string>
+    <string name="notif_music_channel_name">音乐播放</string>
+    <string name="notif_music_channel_desc">在通知栏与锁定画面控制背景音乐播放</string>
+    <string name="notif_music_default_title">内置背景音乐</string>
+    <string name="notif_music_stop">停止</string>
 </resources>

@@ -283,4 +283,8 @@ Place MP3, AAC, WAV, M4A, OGG, or FLAC files in Music, Download, or USB, then ta
     <string name="cd_cycle_play_mode">Switch playback mode</string>
     <string name="btn_preview_play_music">Play Music</string>
     <string name="btn_preview_pause_music">Pause Music</string>
+    <string name="notif_music_channel_name">Music Playback</string>
+    <string name="notif_music_channel_desc">Controls background music playback from notifications and lock screen</string>
+    <string name="notif_music_default_title">Built-in BGM</string>
+    <string name="notif_music_stop">Stop</string>
 </resources>

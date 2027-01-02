@@ -1,21 +1,26 @@
 package com.example
 
+import android.Manifest
 import android.content.BroadcastReceiver
 import android.content.Context
 import android.content.ContextWrapper
 import android.content.Intent
 import android.content.IntentFilter
+import android.content.pm.PackageManager
 import android.content.res.AssetManager
 import android.content.res.Configuration
 import android.content.res.Resources
+import android.os.Build
 import android.os.Bundle
 import android.view.KeyEvent
 import androidx.core.content.ContextCompat
 import androidx.activity.ComponentActivity
 import androidx.activity.SystemBarStyle
 import androidx.activity.compose.BackHandler
+import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.compose.setContent
 import androidx.activity.enableEdgeToEdge
+import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.BoxWithConstraints
@@ -200,6 +205,25 @@ private fun GameScreen(
     val baseContext = LocalContext.current
     val isTv = remember(baseContext) { isTelevisionDevice(baseContext) }
     var showTvMp3Browser by remember { mutableStateOf(false) }
+
+    val notificationPermissionLauncher = rememberLauncherForActivityResult(
+        contract = ActivityResultContracts.RequestPermission(),
+    ) { /* Playback continues gracefully even if notification permission is denied */ }
+
+    val handleToggleHomeMusicPlay: () -> Unit = {
+        val willPlay = !isHomeMusicPlaying
+        if (willPlay &&
+            !isTv &&
+            Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU &&
+            ContextCompat.checkSelfPermission(
+                baseContext,
+                Manifest.permission.POST_NOTIFICATIONS,
+            ) != PackageManager.PERMISSION_GRANTED
+        ) {
+            notificationPermissionLauncher.launch(Manifest.permission.POST_NOTIFICATIONS)
+        }
+        vm.toggleHomeMusicPreview()
+    }
 
     // Open the built-in All Audio / Folder Browser on all platforms (Phone, Tablet, and Android TV)
     val launchMp3Picker: () -> Unit = {
@@ -777,7 +801,7 @@ private fun GameScreen(
                     repeatSingleTrack = settings.repeatSingleTrack,
                     playlistPlayMode = settings.playMode,
                     isHomeMusicPlaying = isHomeMusicPlaying,
-                    onToggleHomeMusicPlay = vm::toggleHomeMusicPreview,
+                    onToggleHomeMusicPlay = handleToggleHomeMusicPlay,
                     onCyclePlayMode = vm::cyclePlaylistPlayMode,
                 )
                 snapshot.phase == GamePhase.STAGE_CLEAR -> StageClearOverlay(

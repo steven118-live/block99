@@ -8,6 +8,7 @@ import android.media.AudioManager
 import android.media.AudioTrack
 import android.media.MediaPlayer
 import android.os.Build
+import android.os.PowerManager
 import com.example.data.AudioPlaybackSource
 import com.example.data.PlaylistPlayMode
 import com.example.game.GameEvent
@@ -80,9 +81,14 @@ class DynamicAudioEngine {
     @Volatile
     private var customMusicActive = false
 
+    @Volatile
+    private var keepAwakeInBackground = false
+
     private val mediaLock = Any()
     private var appContext: Context? = null
     private var audioManager: AudioManager? = null
+    private var powerManager: PowerManager? = null
+    private var wakeLock: PowerManager.WakeLock? = null
     private var focusRequest: AudioFocusRequest? = null
     private val audioFocusListener = AudioManager.OnAudioFocusChangeListener { change ->
         when (change) {
@@ -94,6 +100,7 @@ class DynamicAudioEngine {
                     applyCustomPlayerVolumeLocked()
                     syncCustomPlayerStateLocked()
                 }
+                syncWakeLock()
             }
             AudioManager.AUDIOFOCUS_LOSS_TRANSIENT_CAN_DUCK -> {
                 audioFocusDuckFactor = 0.25f
@@ -107,6 +114,7 @@ class DynamicAudioEngine {
                 synchronized(mediaLock) {
                     syncCustomPlayerStateLocked()
                 }
+                syncWakeLock()
             }
             AudioManager.AUDIOFOCUS_LOSS -> {
                 hasAudioFocus = false
@@ -115,6 +123,8 @@ class DynamicAudioEngine {
                 synchronized(mediaLock) {
                     syncCustomPlayerStateLocked()
                 }
+                syncWakeLock()
+                onAudioFocusLost?.invoke()
             }
         }
     }
@@ -126,6 +136,7 @@ class DynamicAudioEngine {
     private val shuffleBag = mutableListOf<Int>()
     private val shuffleRng = Random(System.currentTimeMillis())
     private var onTrackChanged: ((Int) -> Unit)? = null
+    private var onAudioFocusLost: (() -> Unit)? = null
 
     private var audioThread: Thread? = null
     private val activeSfx = CopyOnWriteArrayList<ActiveSfxVoice>()
@@ -180,6 +191,44 @@ class DynamicAudioEngine {
         onTrackChanged = listener
     }
 
+    fun setOnAudioFocusLostListener(listener: () -> Unit) {
+        onAudioFocusLost = listener
+    }
+
+    fun setKeepAwakeInBackground(enabled: Boolean) {
+        keepAwakeInBackground = enabled
+        syncWakeLock()
+    }
+
+    private fun syncWakeLock() {
+        val shouldHold = keepAwakeInBackground && playingMusic && musicEnabled && hasAudioFocus && !customMusicActive
+        try {
+            if (shouldHold) {
+                val pm = powerManager ?: return
+                val lock = wakeLock ?: pm.newWakeLock(
+                    PowerManager.PARTIAL_WAKE_LOCK,
+                    "NeonBlocks99:BackgroundMusic",
+                ).apply {
+                    setReferenceCounted(false)
+                    wakeLock = this
+                }
+                if (!lock.isHeld) {
+                    lock.acquire(2 * 60 * 60 * 1000L) // 2h safety cap
+                }
+            } else {
+                releaseWakeLock()
+            }
+        } catch (_: Throwable) {
+        }
+    }
+
+    private fun releaseWakeLock() {
+        try {
+            wakeLock?.let { if (it.isHeld) it.release() }
+        } catch (_: Throwable) {
+        }
+    }
+
     fun start() {
         if (running) return
         running = true
@@ -193,7 +242,9 @@ class DynamicAudioEngine {
     fun release() {
         running = false
         playingMusic = false
+        keepAwakeInBackground = false
         abandonAudioFocus()
+        releaseWakeLock()
         audioThread?.interrupt()
         audioThread = null
         activeSfx.clear()
@@ -204,7 +255,10 @@ class DynamicAudioEngine {
     }
 
     fun setMusicPlaying(active: Boolean) {
-        if (playingMusic == active && (!active || hasAudioFocus)) return
+        if (playingMusic == active && (!active || hasAudioFocus)) {
+            syncWakeLock()
+            return
+        }
         playingMusic = active
         if (active && musicEnabled) {
             requestAudioFocus()
@@ -214,6 +268,7 @@ class DynamicAudioEngine {
         synchronized(mediaLock) {
             syncCustomPlayerStateLocked()
         }
+        syncWakeLock()
     }
 
     fun setPreferences(musicOn: Boolean, sfxOn: Boolean) {
@@ -226,6 +281,7 @@ class DynamicAudioEngine {
         synchronized(mediaLock) {
             syncCustomPlayerStateLocked()
         }
+        syncWakeLock()
     }
 
     fun setVolumes(musicVol: Float, sfxVol: Float) {
@@ -307,6 +363,7 @@ class DynamicAudioEngine {
         val app = context.applicationContext
         appContext = app
         audioManager = app.getSystemService(Context.AUDIO_SERVICE) as? AudioManager
+        powerManager = app.getSystemService(Context.POWER_SERVICE) as? PowerManager
     }
 
     fun setPlayMode(mode: PlaylistPlayMode) {
@@ -491,6 +548,9 @@ class DynamicAudioEngine {
             releaseCustomPlayerLocked()
             try {
                 val player = MediaPlayer().apply {
+                    appContext?.let { ctx ->
+                        runCatching { setWakeMode(ctx, PowerManager.PARTIAL_WAKE_LOCK) }
+                    }
                     setAudioAttributes(
                         AudioAttributes.Builder()
                             .setUsage(AudioAttributes.USAGE_GAME)
@@ -546,6 +606,7 @@ class DynamicAudioEngine {
                 currentTrackIndex = idx
                 customMusicActive = true
                 syncCustomPlayerStateLocked()
+                syncWakeLock()
                 onTrackChanged?.invoke(idx)
                 return true
             } catch (_: Throwable) {
@@ -554,6 +615,7 @@ class DynamicAudioEngine {
         }
 
         customMusicActive = false
+        syncWakeLock()
         onTrackChanged?.invoke(-1)
         return false
     }

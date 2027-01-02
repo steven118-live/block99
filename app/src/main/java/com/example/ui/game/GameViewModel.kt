@@ -6,6 +6,9 @@ import androidx.lifecycle.viewModelScope
 import androidx.annotation.StringRes
 import com.example.R
 import com.example.audio.DynamicAudioEngine
+import com.example.audio.MusicNotificationState
+import com.example.audio.MusicPlaybackCallbacks
+import com.example.audio.MusicPlaybackController
 import com.example.data.CustomMusicStore
 import com.example.data.GameAction
 import com.example.data.GameKeyBindings
@@ -140,6 +143,8 @@ class GameViewModel(
     private val _homeMusicPreview = MutableStateFlow(false)
     val isHomeMusicPlaying: StateFlow<Boolean> = _homeMusicPreview.asStateFlow()
 
+    private val _homeMusicSessionActive = MutableStateFlow(false)
+
     @Volatile
     private var configuredTrackIds: List<String> = emptyList()
 
@@ -175,8 +180,59 @@ class GameViewModel(
     private var savesLoaded = false
     private var activeSessionPlayerName: String = "方塊玩家"
 
+    private val musicPlaybackCallbacks = object : MusicPlaybackCallbacks {
+        override fun onPlayPause() {
+            if (_homeMusicPreview.value) {
+                onPause()
+            } else {
+                onPlay()
+            }
+        }
+
+        override fun onPlay() {
+            if (engine.snapshot().phase != GamePhase.READY) return
+            if (!_settings.value.musicEnabled) {
+                audioEngine.setPreferences(true, _settings.value.sfxEnabled)
+                viewModelScope.launch { preferences.setMusicEnabled(true) }
+            }
+            _homeMusicSessionActive.value = true
+            _homeMusicPreview.value = true
+            audioEngine.setKeepAwakeInBackground(true)
+            audioEngine.setMusicPlaying(true)
+            syncMusicNotification(notifyService = false)
+        }
+
+        override fun onPause() {
+            _homeMusicPreview.value = false
+            audioEngine.setKeepAwakeInBackground(false)
+            if (engine.snapshot().phase == GamePhase.READY) {
+                audioEngine.setMusicPlaying(false)
+            }
+            syncMusicNotification(notifyService = false)
+        }
+
+        override fun onPrevious() {
+            prevPlaylistTrack()
+        }
+
+        override fun onNext() {
+            nextPlaylistTrack()
+        }
+
+        override fun onStop() {
+            _homeMusicPreview.value = false
+            _homeMusicSessionActive.value = false
+            audioEngine.setKeepAwakeInBackground(false)
+            if (engine.snapshot().phase == GamePhase.READY) {
+                audioEngine.setMusicPlaying(false)
+            }
+            MusicPlaybackController.stop(customMusicStore.context)
+        }
+    }
+
     init {
         audioEngine.attachContext(customMusicStore.context)
+        MusicPlaybackController.setCallbacks(musicPlaybackCallbacks)
         audioEngine.setOnTrackChangedListener { engineIdx ->
             val ids = configuredTrackIds
             val mappedIdx = if (engineIdx in ids.indices) {
@@ -186,6 +242,16 @@ class GameViewModel(
                 -1
             }
             _currentTrackIndex.value = mappedIdx
+            if (_homeMusicSessionActive.value) {
+                syncMusicNotification()
+            }
+        }
+        audioEngine.setOnAudioFocusLostListener {
+            if (_homeMusicPreview.value) {
+                _homeMusicPreview.value = false
+                audioEngine.setKeepAwakeInBackground(false)
+                syncMusicNotification()
+            }
         }
         audioEngine.start()
 
@@ -284,7 +350,7 @@ class GameViewModel(
     }
 
     fun startNewGame() {
-        _homeMusicPreview.value = false
+        stopHomeMusicSession()
         lastSubmittedGame = false
         _saveStatus.value = ScoreSaveStatus()
         val mode = _selectedMode.value
@@ -339,7 +405,7 @@ class GameViewModel(
         engine.setMilestonePopupEnabled(true)
         _selectedStartLevel.value = 1
         _customMusicNotice.value = null
-        _homeMusicPreview.value = false
+        stopHomeMusicSession()
         activeSessionPlayerName = nextDefaultPlayer
         audioEngine.setPreferences(musicOn = true, sfxOn = true)
         audioEngine.setVolumes(0.85f, 0.85f)
@@ -434,6 +500,9 @@ class GameViewModel(
                 usePlaylist = enabled,
                 resetToFirst = false,
             )
+            if (_homeMusicSessionActive.value) {
+                syncMusicNotification()
+            }
         }
     }
 
@@ -655,7 +724,7 @@ class GameViewModel(
         val currentName = _settings.value.playerName
         val currentMode = _selectedMode.value
         val save = _savedGamesBySlot.value[saveStore.slotKey(currentName, currentMode)] ?: return
-        _homeMusicPreview.value = false
+        stopHomeMusicSession()
         lastSubmittedGame = false
         _saveStatus.value = ScoreSaveStatus()
         activeSessionPlayerName = currentName
@@ -860,7 +929,7 @@ class GameViewModel(
 
     fun returnToTitle() {
         persistCurrentState()
-        _homeMusicPreview.value = false
+        stopHomeMusicSession()
         lastSubmittedGame = false
         _saveStatus.value = ScoreSaveStatus()
         engine.returnToTitle()
@@ -873,6 +942,11 @@ class GameViewModel(
             engine.pauseGame()
             persistCurrentState()
             pushSnapshotAndAudio()
+        } else if (current.phase == GamePhase.READY && _homeMusicPreview.value) {
+            // Keep background/lock-screen music playback running when the screen turns off or locks.
+            audioEngine.setKeepAwakeInBackground(true)
+            audioEngine.setMusicPlaying(true)
+            syncMusicNotification()
         } else {
             if (current.phase == GamePhase.PAUSED ||
                 current.phase == GamePhase.STAGE_CLEAR ||
@@ -880,21 +954,27 @@ class GameViewModel(
             ) {
                 persistCurrentState()
             }
+            audioEngine.setKeepAwakeInBackground(false)
             audioEngine.setMusicPlaying(false)
         }
     }
 
     fun onAppResumed() {
         val current = engine.snapshot()
-        audioEngine.setMusicPlaying(
-            current.phase == GamePhase.PLAYING ||
-                (current.phase == GamePhase.READY && _homeMusicPreview.value),
-        )
+        val keepHomePlaying = current.phase == GamePhase.READY && _homeMusicPreview.value
+        audioEngine.setKeepAwakeInBackground(keepHomePlaying)
+        audioEngine.setMusicPlaying(current.phase == GamePhase.PLAYING || keepHomePlaying)
+        if (_homeMusicSessionActive.value && current.phase == GamePhase.READY) {
+            syncMusicNotification()
+        }
     }
 
     fun toggleHomeMusicPreview() {
         val next = !_homeMusicPreview.value
         _homeMusicPreview.value = next
+        if (next) {
+            _homeMusicSessionActive.value = true
+        }
         if (next && !_settings.value.musicEnabled) {
             audioEngine.setPreferences(true, _settings.value.sfxEnabled)
             viewModelScope.launch {
@@ -903,7 +983,47 @@ class GameViewModel(
         }
         val isReady = engine.snapshot().phase == GamePhase.READY
         if (isReady) {
+            audioEngine.setKeepAwakeInBackground(next)
             audioEngine.setMusicPlaying(next)
+            syncMusicNotification()
+        }
+    }
+
+    private fun stopHomeMusicSession() {
+        _homeMusicPreview.value = false
+        _homeMusicSessionActive.value = false
+        audioEngine.setKeepAwakeInBackground(false)
+        MusicPlaybackController.stop(customMusicStore.context)
+    }
+
+    private fun syncMusicNotification(notifyService: Boolean = true) {
+        val context = customMusicStore.context
+        if (!_homeMusicSessionActive.value || engine.snapshot().phase != GamePhase.READY) {
+            MusicPlaybackController.stop(context)
+            return
+        }
+        val currentSettings = _settings.value
+        val currentList = _playlist.value
+        val idx = _currentTrackIndex.value
+        val useCustom = currentSettings.useCustomPlaylist && currentList.isNotEmpty()
+        val title = if (useCustom && idx in currentList.indices) {
+            currentList[idx].displayName
+        } else {
+            context.getString(R.string.notif_music_default_title)
+        }
+        val subtitle = context.getString(R.string.app_name)
+        val hasPrevNext = useCustom && configuredTrackIds.size > 1
+        val state = MusicNotificationState(
+            active = true,
+            isPlaying = _homeMusicPreview.value,
+            title = title,
+            subtitle = subtitle,
+            hasPrevNext = hasPrevNext,
+        )
+        if (notifyService) {
+            MusicPlaybackController.startOrUpdate(context = context, state = state)
+        } else {
+            MusicPlaybackController.updateStateOnly(state)
         }
     }
 
@@ -925,7 +1045,7 @@ class GameViewModel(
     fun toggleMusic() {
         val next = !_settings.value.musicEnabled
         if (!next) {
-            _homeMusicPreview.value = false
+            stopHomeMusicSession()
         }
         audioEngine.setPreferences(next, _settings.value.sfxEnabled)
         viewModelScope.launch {
@@ -1126,6 +1246,8 @@ class GameViewModel(
     override fun onCleared() {
         super.onCleared()
         gameLoopJob?.cancel()
+        MusicPlaybackController.clearCallbacks(musicPlaybackCallbacks)
+        MusicPlaybackController.stop(customMusicStore.context)
         audioEngine.release()
     }
 }
