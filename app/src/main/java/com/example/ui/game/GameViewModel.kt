@@ -173,6 +173,8 @@ class GameViewModel(
                 initialValue = UiState.Loading,
             )
 
+    private val supportsMediaNotification: Boolean = !isTelevisionDevice(customMusicStore.context)
+
     private var gameLoopJob: Job? = null
     private var lastSubmittedGame = false
     private var initializedModeFromPrefs = false
@@ -238,7 +240,9 @@ class GameViewModel(
 
     init {
         audioEngine.attachContext(customMusicStore.context)
-        MusicPlaybackController.setCallbacks(musicPlaybackCallbacks)
+        if (supportsMediaNotification) {
+            MusicPlaybackController.setCallbacks(musicPlaybackCallbacks)
+        }
         audioEngine.setOnTrackChangedListener { engineIdx ->
             val ids = configuredTrackIds
             val mappedIdx = if (engineIdx in ids.indices) {
@@ -955,8 +959,8 @@ class GameViewModel(
             engine.pauseGame()
             persistCurrentState()
             pushSnapshotAndAudio()
-        } else if (current.phase == GamePhase.READY && _homeMusicPreview.value) {
-            // Keep background/lock-screen music playback running when the screen turns off or locks.
+        } else if (supportsMediaNotification && current.phase == GamePhase.READY && _homeMusicPreview.value) {
+            // Keep background/lock-screen music playback running on phones and tablets when the screen turns off or locks.
             audioEngine.setKeepAwakeInBackground(true)
             audioEngine.setMusicPlaying(true)
             syncMusicNotification()
@@ -975,9 +979,9 @@ class GameViewModel(
     fun onAppResumed() {
         val current = engine.snapshot()
         val keepHomePlaying = current.phase == GamePhase.READY && _homeMusicPreview.value
-        audioEngine.setKeepAwakeInBackground(keepHomePlaying)
+        audioEngine.setKeepAwakeInBackground(supportsMediaNotification && keepHomePlaying)
         audioEngine.setMusicPlaying(current.phase == GamePhase.PLAYING || keepHomePlaying)
-        if (_homeMusicSessionActive.value && current.phase == GamePhase.READY) {
+        if (supportsMediaNotification && _homeMusicSessionActive.value && current.phase == GamePhase.READY) {
             syncMusicNotification()
         }
     }
@@ -985,7 +989,7 @@ class GameViewModel(
     fun toggleHomeMusicPreview() {
         val next = !_homeMusicPreview.value
         _homeMusicPreview.value = next
-        if (next) {
+        if (next && supportsMediaNotification) {
             _homeMusicSessionActive.value = true
         }
         if (next && !_settings.value.musicEnabled) {
@@ -996,9 +1000,11 @@ class GameViewModel(
         }
         val isReady = engine.snapshot().phase == GamePhase.READY
         if (isReady) {
-            audioEngine.setKeepAwakeInBackground(next)
+            audioEngine.setKeepAwakeInBackground(supportsMediaNotification && next)
             audioEngine.setMusicPlaying(next)
-            syncMusicNotification()
+            if (supportsMediaNotification) {
+                syncMusicNotification()
+            }
         }
     }
 
@@ -1006,10 +1012,13 @@ class GameViewModel(
         _homeMusicPreview.value = false
         _homeMusicSessionActive.value = false
         audioEngine.setKeepAwakeInBackground(false)
-        MusicPlaybackController.stop(customMusicStore.context)
+        if (supportsMediaNotification) {
+            MusicPlaybackController.stop(customMusicStore.context)
+        }
     }
 
     private fun syncMusicNotification(notifyService: Boolean = true) {
+        if (!supportsMediaNotification) return
         val context = customMusicStore.context
         if (!_homeMusicSessionActive.value || engine.snapshot().phase != GamePhase.READY) {
             MusicPlaybackController.stop(context)
@@ -1261,8 +1270,10 @@ class GameViewModel(
     override fun onCleared() {
         super.onCleared()
         gameLoopJob?.cancel()
-        MusicPlaybackController.clearCallbacks(musicPlaybackCallbacks)
-        MusicPlaybackController.stop(customMusicStore.context)
+        if (supportsMediaNotification) {
+            MusicPlaybackController.clearCallbacks(musicPlaybackCallbacks)
+            MusicPlaybackController.stop(customMusicStore.context)
+        }
         audioEngine.release()
     }
 }

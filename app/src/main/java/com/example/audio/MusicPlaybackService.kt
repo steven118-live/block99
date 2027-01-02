@@ -63,6 +63,9 @@ object MusicPlaybackController {
     var currentState: MusicNotificationState = MusicNotificationState()
         private set
 
+    @Volatile
+    internal var serviceRequested: Boolean = false
+
     fun setCallbacks(listener: MusicPlaybackCallbacks) {
         callbacks = listener
     }
@@ -90,8 +93,11 @@ object MusicPlaybackController {
         }
         try {
             when {
-                state.isPlaying -> ContextCompat.startForegroundService(appContext, intent)
-                prev.active -> appContext.startService(intent)
+                state.isPlaying -> {
+                    serviceRequested = true
+                    ContextCompat.startForegroundService(appContext, intent)
+                }
+                prev.active && serviceRequested -> appContext.startService(intent)
                 else -> return // Avoid spinning up an empty FGS just to render a paused card
             }
         } catch (_: Throwable) {
@@ -100,7 +106,10 @@ object MusicPlaybackController {
     }
 
     fun stop(context: Context) {
+        val hadService = serviceRequested || currentState.active
         currentState = MusicNotificationState(active = false, isPlaying = false)
+        serviceRequested = false
+        if (!hadService) return
         val appContext = context.applicationContext
         runCatching {
             appContext.stopService(Intent(appContext, MusicPlaybackService::class.java))
@@ -121,7 +130,15 @@ class MusicPlaybackService : Service() {
         notificationManager = getSystemService(Context.NOTIFICATION_SERVICE) as? NotificationManager
         ensureNotificationChannel()
         artworkBitmap = runCatching {
-            BitmapFactory.decodeResource(resources, R.drawable.ic_launcher_emblem)
+            val bounds = BitmapFactory.Options().apply { inJustDecodeBounds = true }
+            BitmapFactory.decodeResource(resources, R.drawable.ic_launcher_emblem, bounds)
+            var sampleSize = 1
+            val maxDim = maxOf(bounds.outWidth, bounds.outHeight)
+            while (maxDim / sampleSize > 256) {
+                sampleSize *= 2
+            }
+            val opts = BitmapFactory.Options().apply { inSampleSize = sampleSize }
+            BitmapFactory.decodeResource(resources, R.drawable.ic_launcher_emblem, opts)
         }.getOrNull()
         setupMediaSession()
     }
@@ -302,6 +319,7 @@ class MusicPlaybackService : Service() {
         }
         isInForeground = false
         hasPromotedForeground = false
+        MusicPlaybackController.serviceRequested = false
         runCatching {
             notificationManager?.cancel(NOTIFICATION_ID)
         }
