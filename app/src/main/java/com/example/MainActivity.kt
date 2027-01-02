@@ -190,6 +190,7 @@ private fun GameScreen(
     val playlist by vm.playlist.collectAsStateWithLifecycle()
     val unavailableTrackIds by vm.unavailableTrackIds.collectAsStateWithLifecycle()
     val currentTrackIndex by vm.currentTrackIndex.collectAsStateWithLifecycle()
+    val isHomeMusicPlaying by vm.isHomeMusicPlaying.collectAsStateWithLifecycle()
     val currentTrackName = playlist.getOrNull(currentTrackIndex)?.displayName.orEmpty()
     val showPlaylistEditor by vm.showPlaylistEditor.collectAsStateWithLifecycle()
     val showPlayerRosterEditor by vm.showPlayerRosterEditor.collectAsStateWithLifecycle()
@@ -308,14 +309,20 @@ private fun GameScreen(
                             true
                         }
                         KeyEvent.KEYCODE_MEDIA_PLAY_PAUSE -> {
-                            if (phase == GamePhase.PLAYING) {
-                                vm.pauseGame()
-                                true
-                            } else if (phase == GamePhase.PAUSED) {
-                                vm.resumeGame()
-                                true
-                            } else {
-                                false
+                            when (phase) {
+                                GamePhase.PLAYING -> {
+                                    vm.pauseGame()
+                                    true
+                                }
+                                GamePhase.PAUSED -> {
+                                    vm.resumeGame()
+                                    true
+                                }
+                                GamePhase.READY -> {
+                                    vm.toggleHomeMusicPreview()
+                                    true
+                                }
+                                else -> false
                             }
                         }
                         else -> false
@@ -769,6 +776,9 @@ private fun GameScreen(
                     onEditKeyBindings = vm::openKeyBindingsEditor,
                     repeatSingleTrack = settings.repeatSingleTrack,
                     playlistPlayMode = settings.playMode,
+                    isHomeMusicPlaying = isHomeMusicPlaying,
+                    onToggleHomeMusicPlay = vm::toggleHomeMusicPreview,
+                    onCyclePlayMode = vm::cyclePlaylistPlayMode,
                 )
                 snapshot.phase == GamePhase.STAGE_CLEAR -> StageClearOverlay(
                     snapshot = snapshot,
@@ -808,6 +818,7 @@ private fun GameScreen(
                     onEditKeyBindings = vm::openKeyBindingsEditor,
                     repeatSingleTrack = settings.repeatSingleTrack,
                     playlistPlayMode = settings.playMode,
+                    onCyclePlayMode = vm::cyclePlaylistPlayMode,
                 )
                 snapshot.phase == GamePhase.GAME_OVER || snapshot.phase == GamePhase.VICTORY -> GameOverOverlay(
                     snapshot = snapshot,

@@ -278,4 +278,9 @@
     <string name="cd_next_track">下一首</string>
     <string name="cd_volume_down">降低%1$s</string>
     <string name="cd_volume_up">提高%1$s</string>
+    <string name="cd_play_music">播放音樂</string>
+    <string name="cd_pause_music">暫停音樂</string>
+    <string name="cd_cycle_play_mode">切換播放模式</string>
+    <string name="btn_preview_play_music">播放音樂</string>
+    <string name="btn_preview_pause_music">暫停播放</string>
 </resources>

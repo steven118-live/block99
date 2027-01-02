@@ -137,6 +137,9 @@ class GameViewModel(
     private val _currentTrackIndex = MutableStateFlow(-1)
     val currentTrackIndex: StateFlow<Int> = _currentTrackIndex.asStateFlow()
 
+    private val _homeMusicPreview = MutableStateFlow(false)
+    val isHomeMusicPlaying: StateFlow<Boolean> = _homeMusicPreview.asStateFlow()
+
     @Volatile
     private var configuredTrackIds: List<String> = emptyList()
 
@@ -281,6 +284,7 @@ class GameViewModel(
     }
 
     fun startNewGame() {
+        _homeMusicPreview.value = false
         lastSubmittedGame = false
         _saveStatus.value = ScoreSaveStatus()
         val mode = _selectedMode.value
@@ -335,6 +339,7 @@ class GameViewModel(
         engine.setMilestonePopupEnabled(true)
         _selectedStartLevel.value = 1
         _customMusicNotice.value = null
+        _homeMusicPreview.value = false
         activeSessionPlayerName = nextDefaultPlayer
         audioEngine.setPreferences(musicOn = true, sfxOn = true)
         audioEngine.setVolumes(0.85f, 0.85f)
@@ -650,6 +655,7 @@ class GameViewModel(
         val currentName = _settings.value.playerName
         val currentMode = _selectedMode.value
         val save = _savedGamesBySlot.value[saveStore.slotKey(currentName, currentMode)] ?: return
+        _homeMusicPreview.value = false
         lastSubmittedGame = false
         _saveStatus.value = ScoreSaveStatus()
         activeSessionPlayerName = currentName
@@ -854,6 +860,7 @@ class GameViewModel(
 
     fun returnToTitle() {
         persistCurrentState()
+        _homeMusicPreview.value = false
         lastSubmittedGame = false
         _saveStatus.value = ScoreSaveStatus()
         engine.returnToTitle()
@@ -879,7 +886,25 @@ class GameViewModel(
 
     fun onAppResumed() {
         val current = engine.snapshot()
-        audioEngine.setMusicPlaying(current.phase == GamePhase.PLAYING)
+        audioEngine.setMusicPlaying(
+            current.phase == GamePhase.PLAYING ||
+                (current.phase == GamePhase.READY && _homeMusicPreview.value),
+        )
+    }
+
+    fun toggleHomeMusicPreview() {
+        val next = !_homeMusicPreview.value
+        _homeMusicPreview.value = next
+        if (next && !_settings.value.musicEnabled) {
+            audioEngine.setPreferences(true, _settings.value.sfxEnabled)
+            viewModelScope.launch {
+                preferences.setMusicEnabled(true)
+            }
+        }
+        val isReady = engine.snapshot().phase == GamePhase.READY
+        if (isReady) {
+            audioEngine.setMusicPlaying(next)
+        }
     }
 
     fun openLeaderboard() {
@@ -899,6 +924,9 @@ class GameViewModel(
 
     fun toggleMusic() {
         val next = !_settings.value.musicEnabled
+        if (!next) {
+            _homeMusicPreview.value = false
+        }
         audioEngine.setPreferences(next, _settings.value.sfxEnabled)
         viewModelScope.launch {
             preferences.setMusicEnabled(next)
@@ -1089,7 +1117,10 @@ class GameViewModel(
         val snap = engine.snapshot()
         _snapshot.value = snap
         audioEngine.updateGameState(snap.level, snap.isDanger)
-        audioEngine.setMusicPlaying(snap.phase == GamePhase.PLAYING)
+        audioEngine.setMusicPlaying(
+            snap.phase == GamePhase.PLAYING ||
+                (snap.phase == GamePhase.READY && _homeMusicPreview.value),
+        )
     }
 
     override fun onCleared() {

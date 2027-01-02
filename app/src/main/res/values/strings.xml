@@ -278,4 +278,9 @@ Place MP3, AAC, WAV, M4A, OGG, or FLAC files in Music, Download, or USB, then ta
     <string name="cd_next_track">Next track</string>
     <string name="cd_volume_down">Decrease %1$s</string>
     <string name="cd_volume_up">Increase %1$s</string>
+    <string name="cd_play_music">Play music</string>
+    <string name="cd_pause_music">Pause music</string>
+    <string name="cd_cycle_play_mode">Switch playback mode</string>
+    <string name="btn_preview_play_music">Play Music</string>
+    <string name="btn_preview_pause_music">Pause Music</string>
 </resources>

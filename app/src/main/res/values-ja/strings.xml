@@ -278,4 +278,9 @@ MP3 / AAC / WAV / M4A / OGG / FLAC を配置してから「再スキャン」を
     <string name="cd_next_track">次の曲</string>
     <string name="cd_volume_down">%1$sを下げる</string>
     <string name="cd_volume_up">%1$sを上げる</string>
+    <string name="cd_play_music">音楽を再生</string>
+    <string name="cd_pause_music">音楽を一時停止</string>
+    <string name="cd_cycle_play_mode">再生モードを切替</string>
+    <string name="btn_preview_play_music">音楽を再生</string>
+    <string name="btn_preview_pause_music">再生を停止</string>
 </resources>

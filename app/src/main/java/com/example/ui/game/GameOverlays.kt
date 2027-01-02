@@ -26,6 +26,7 @@ import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.itemsIndexed
+import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
@@ -50,6 +51,7 @@ import androidx.compose.material.icons.filled.Language
 import androidx.compose.material.icons.filled.LibraryMusic
 import androidx.compose.material.icons.filled.MusicNote
 import androidx.compose.material.icons.filled.MusicOff
+import androidx.compose.material.icons.filled.Pause
 import androidx.compose.material.icons.filled.Person
 import androidx.compose.material.icons.filled.PlayArrow
 import androidx.compose.material.icons.filled.QueueMusic
@@ -202,6 +204,9 @@ fun ReadyOverlay(
     onAdjustSfxVolume: (Float) -> Unit = {},
     onPrevTrack: () -> Unit = {},
     onNextTrack: () -> Unit = {},
+    isHomeMusicPlaying: Boolean = false,
+    onToggleHomeMusicPlay: () -> Unit = {},
+    onCyclePlayMode: () -> Unit = {},
 ) {
     var customTargetDraft by remember {
         mutableStateOf(
@@ -810,6 +815,10 @@ fun ReadyOverlay(
                 onNextTrack = onNextTrack,
                 repeatSingleTrack = repeatSingleTrack,
                 playlistPlayMode = playlistPlayMode,
+                showPreviewPlayButton = true,
+                isPreviewPlaying = isHomeMusicPlaying,
+                onTogglePreviewPlay = onToggleHomeMusicPlay,
+                onCyclePlayMode = onCyclePlayMode,
             )
 
             Spacer(modifier = Modifier.height(8.dp))
@@ -1257,6 +1266,7 @@ fun PauseOverlay(
     onAdjustSfxVolume: (Float) -> Unit = {},
     onPrevTrack: () -> Unit = {},
     onNextTrack: () -> Unit = {},
+    onCyclePlayMode: () -> Unit = {},
 ) {
     BackHandler(onBack = onResume)
     val pauseContext = LocalContext.current
@@ -1384,6 +1394,7 @@ fun PauseOverlay(
                 onNextTrack = onNextTrack,
                 repeatSingleTrack = repeatSingleTrack,
                 playlistPlayMode = playlistPlayMode,
+                onCyclePlayMode = onCyclePlayMode,
             )
             if (pauseIsTv) {
                 Spacer(modifier = Modifier.height(10.dp))
@@ -2015,6 +2026,10 @@ private fun CustomMusicCard(
     unavailableCount: Int = 0,
     onPrevTrack: () -> Unit = {},
     onNextTrack: () -> Unit = {},
+    showPreviewPlayButton: Boolean = false,
+    isPreviewPlaying: Boolean = false,
+    onTogglePreviewPlay: () -> Unit = {},
+    onCyclePlayMode: () -> Unit = {},
 ) {
     val activePlaylist = useCustomPlaylist && playlistCount > 0
     val musicContext = LocalContext.current
@@ -2105,98 +2120,180 @@ private fun CustomMusicCard(
             )
         }
         if (activePlaylist) {
+            val modeIcon = when (playlistPlayMode) {
+                PlaylistPlayMode.REPEAT_ONE -> Icons.Filled.RepeatOne
+                PlaylistPlayMode.SHUFFLE -> Icons.Filled.Shuffle
+                PlaylistPlayMode.ORDER -> Icons.Filled.Repeat
+            }
+            val modeTint = when (playlistPlayMode) {
+                PlaylistPlayMode.REPEAT_ONE -> GoldRank
+                PlaylistPlayMode.SHUFFLE -> SuccessGreen
+                PlaylistPlayMode.ORDER -> TextCyanLabel
+            }
+            Column(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .clip(RoundedCornerShape(8.dp))
+                    .background(Color(0xFF0A1D47))
+                    .border(1.dp, HudBorderCyan.copy(alpha = 0.45f), RoundedCornerShape(8.dp))
+                    .padding(horizontal = 8.dp, vertical = 6.dp)
+                    .testTag("music_now_playing_row"),
+                verticalArrangement = Arrangement.spacedBy(6.dp),
+            ) {
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(6.dp),
+                ) {
+                    Icon(
+                        imageVector = Icons.Filled.MusicNote,
+                        contentDescription = null,
+                        tint = if (isPreviewPlaying) SuccessGreen else GoldRank,
+                        modifier = Modifier.size(15.dp),
+                    )
+                    Text(
+                        text = currentTrackName.ifBlank { "—" },
+                        color = if (isPreviewPlaying) GoldRank else TextWhiteDigit,
+                        fontSize = 11.sp,
+                        fontWeight = FontWeight.SemiBold,
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis,
+                        modifier = Modifier.weight(1f),
+                    )
+                }
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.spacedBy(6.dp),
+                    verticalAlignment = Alignment.CenterVertically,
+                ) {
+                    Box(
+                        modifier = Modifier
+                            .weight(1f)
+                            .height(48.dp)
+                            .tvFocusHighlight(RoundedCornerShape(8.dp))
+                            .clip(RoundedCornerShape(8.dp))
+                            .background(Color(0xFF132A5C))
+                            .border(1.dp, HudBorderCyan.copy(alpha = 0.45f), RoundedCornerShape(8.dp))
+                            .clickable(onClick = onPrevTrack)
+                            .testTag("music_prev_track_button"),
+                        contentAlignment = Alignment.Center,
+                    ) {
+                        Icon(
+                            imageVector = Icons.Filled.SkipPrevious,
+                            contentDescription = stringResource(R.string.cd_prev_track),
+                            tint = TextCyanLabel,
+                            modifier = Modifier.size(22.dp),
+                        )
+                    }
+                    if (showPreviewPlayButton) {
+                        Box(
+                            modifier = Modifier
+                                .weight(1f)
+                                .height(48.dp)
+                                .tvFocusHighlight(RoundedCornerShape(8.dp))
+                                .clip(RoundedCornerShape(8.dp))
+                                .background(if (isPreviewPlaying) GoldRank else Color(0xFF1A438A))
+                                .border(
+                                    1.dp,
+                                    if (isPreviewPlaying) GoldRank else HudBorderCyan.copy(alpha = 0.65f),
+                                    RoundedCornerShape(8.dp),
+                                )
+                                .clickable(onClick = onTogglePreviewPlay)
+                                .testTag("music_preview_play_button"),
+                            contentAlignment = Alignment.Center,
+                        ) {
+                            Icon(
+                                imageVector = if (isPreviewPlaying) Icons.Filled.Pause else Icons.Filled.PlayArrow,
+                                contentDescription = stringResource(
+                                    if (isPreviewPlaying) R.string.cd_pause_music else R.string.cd_play_music,
+                                ),
+                                tint = if (isPreviewPlaying) Color(0xFF1F1600) else TextWhiteDigit,
+                                modifier = Modifier.size(24.dp),
+                            )
+                        }
+                    }
+                    Box(
+                        modifier = Modifier
+                            .weight(1f)
+                            .height(48.dp)
+                            .tvFocusHighlight(RoundedCornerShape(8.dp))
+                            .clip(RoundedCornerShape(8.dp))
+                            .background(Color(0xFF132A5C))
+                            .border(1.dp, HudBorderCyan.copy(alpha = 0.45f), RoundedCornerShape(8.dp))
+                            .clickable(onClick = onNextTrack)
+                            .testTag("music_next_track_button"),
+                        contentAlignment = Alignment.Center,
+                    ) {
+                        Icon(
+                            imageVector = Icons.Filled.SkipNext,
+                            contentDescription = stringResource(R.string.cd_next_track),
+                            tint = TextCyanLabel,
+                            modifier = Modifier.size(22.dp),
+                        )
+                    }
+                    Box(
+                        modifier = Modifier
+                            .weight(1f)
+                            .height(48.dp)
+                            .tvFocusHighlight(RoundedCornerShape(8.dp))
+                            .clip(RoundedCornerShape(8.dp))
+                            .background(
+                                if (playlistPlayMode == PlaylistPlayMode.ORDER) Color(0xFF132A5C)
+                                else Color(0xFF24345E),
+                            )
+                            .border(
+                                1.dp,
+                                if (playlistPlayMode == PlaylistPlayMode.ORDER) HudBorderCyan.copy(alpha = 0.45f)
+                                else modeTint.copy(alpha = 0.85f),
+                                RoundedCornerShape(8.dp),
+                            )
+                            .clickable(onClick = onCyclePlayMode)
+                            .testTag("music_play_mode_button"),
+                        contentAlignment = Alignment.Center,
+                    ) {
+                        Icon(
+                            imageVector = modeIcon,
+                            contentDescription = stringResource(R.string.cd_cycle_play_mode),
+                            tint = modeTint,
+                            modifier = Modifier.size(20.dp),
+                        )
+                    }
+                }
+            }
+        } else if (showPreviewPlayButton && !useCustomPlaylist) {
             Row(
                 modifier = Modifier
                     .fillMaxWidth()
                     .height(48.dp)
-                    .tvFocusHighlight(RoundedCornerShape(8.dp))
-                    .clip(RoundedCornerShape(8.dp))
-                    .background(Color(0xFF0A1D47))
-                    .border(1.dp, HudBorderCyan.copy(alpha = 0.45f), RoundedCornerShape(8.dp))
-                    .onPreviewKeyEvent { keyEvent ->
-                        if (keyEvent.type != KeyEventType.KeyDown || !musicIsTv) {
-                            false
-                        } else {
-                            when (keyEvent.key) {
-                                Key.DirectionLeft -> {
-                                    onPrevTrack()
-                                    true
-                                }
-                                Key.DirectionRight, Key.DirectionCenter, Key.Enter, Key.NumPadEnter -> {
-                                    onNextTrack()
-                                    true
-                                }
-                                else -> false
-                            }
-                        }
-                    }
-                    .then(if (musicIsTv) Modifier.focusable() else Modifier)
-                    .padding(horizontal = 8.dp)
-                    .testTag("music_now_playing_row"),
+                    .tvFocusHighlight(RoundedCornerShape(10.dp))
+                    .clip(RoundedCornerShape(10.dp))
+                    .background(if (isPreviewPlaying) GoldRank else Color(0xFF132A5C))
+                    .border(
+                        1.dp,
+                        if (isPreviewPlaying) GoldRank else HudBorderCyan.copy(alpha = 0.45f),
+                        RoundedCornerShape(10.dp),
+                    )
+                    .clickable(onClick = onTogglePreviewPlay)
+                    .testTag("music_preview_play_button"),
                 verticalAlignment = Alignment.CenterVertically,
-                horizontalArrangement = Arrangement.spacedBy(4.dp),
+                horizontalArrangement = Arrangement.Center,
             ) {
                 Icon(
-                    imageVector = Icons.Filled.MusicNote,
+                    imageVector = if (isPreviewPlaying) Icons.Filled.Pause else Icons.Filled.PlayArrow,
                     contentDescription = null,
-                    tint = GoldRank,
-                    modifier = Modifier.size(16.dp),
+                    tint = if (isPreviewPlaying) Color(0xFF1F1600) else TextCyanLabel,
+                    modifier = Modifier.size(20.dp),
                 )
+                Spacer(modifier = Modifier.width(6.dp))
                 Text(
-                    text = currentTrackName.ifBlank { "—" },
-                    color = TextWhiteDigit,
-                    fontSize = 11.sp,
-                    fontWeight = FontWeight.SemiBold,
+                    text = stringResource(
+                        if (isPreviewPlaying) R.string.btn_preview_pause_music else R.string.btn_preview_play_music,
+                    ),
+                    color = if (isPreviewPlaying) Color(0xFF1F1600) else TextWhiteDigit,
+                    fontWeight = FontWeight.Bold,
+                    fontSize = 12.sp,
                     maxLines = 1,
-                    overflow = TextOverflow.Ellipsis,
-                    modifier = Modifier.weight(1f),
                 )
-                Box(
-                    modifier = Modifier
-                        .minimumInteractiveComponentSize()
-                        .size(30.dp)
-                        .then(
-                            if (musicIsTv) {
-                                Modifier.focusProperties { canFocus = false }
-                            } else {
-                                Modifier.tvFocusHighlight(CircleShape)
-                            },
-                        )
-                        .clip(CircleShape)
-                        .clickable(onClick = onPrevTrack)
-                        .testTag("music_prev_track_button"),
-                    contentAlignment = Alignment.Center,
-                ) {
-                    Icon(
-                        imageVector = Icons.Filled.SkipPrevious,
-                        contentDescription = stringResource(R.string.cd_prev_track),
-                        tint = TextCyanLabel,
-                        modifier = Modifier.size(20.dp),
-                    )
-                }
-                Box(
-                    modifier = Modifier
-                        .minimumInteractiveComponentSize()
-                        .size(30.dp)
-                        .then(
-                            if (musicIsTv) {
-                                Modifier.focusProperties { canFocus = false }
-                            } else {
-                                Modifier.tvFocusHighlight(CircleShape)
-                            },
-                        )
-                        .clip(CircleShape)
-                        .clickable(onClick = onNextTrack)
-                        .testTag("music_next_track_button"),
-                    contentAlignment = Alignment.Center,
-                ) {
-                    Icon(
-                        imageVector = Icons.Filled.SkipNext,
-                        contentDescription = stringResource(R.string.cd_next_track),
-                        tint = TextCyanLabel,
-                        modifier = Modifier.size(20.dp),
-                    )
-                }
             }
         }
         if (unavailableCount > 0) {
@@ -3051,25 +3148,43 @@ fun PlayerRosterEditorOverlay(
     val prIsTv = remember(prContext) { isTelevisionDevice(prContext) }
     val prFocus = remember { FocusRequester() }
     val editInputFocus = remember { FocusRequester() }
+    val rosterListState = rememberLazyListState()
     var restoreRowFocusName by remember { mutableStateOf<String?>(null) }
     LaunchedEffect(prIsTv) { if (prIsTv) runCatching { prFocus.requestFocus() } }
-    LaunchedEffect(editingName) {
-        if (editingName != null) {
-            withFrameNanos { }
-            runCatching { editInputFocus.requestFocus() }
-            prKeyboardController?.show()
+    LaunchedEffect(editingName, roster) {
+        val target = editingName ?: return@LaunchedEffect
+        val targetIdx = roster.indexOf(target)
+        withFrameNanos { }
+        if (targetIdx >= 0) {
+            runCatching { rosterListState.animateScrollToItem(targetIdx) }
+        }
+        runCatching { editInputFocus.requestFocus() }
+        prKeyboardController?.show()
+        // Wait briefly for phone/TV soft keyboard resize so the edited row scrolls cleanly above the keyboard
+        delay(180L)
+        if (editingName == target) {
+            val latestIdx = roster.indexOf(target)
+            if (latestIdx >= 0) {
+                runCatching { rosterListState.animateScrollToItem(latestIdx) }
+            }
             if (prIsTv) {
-                delay(80L)
-                if (editingName != null) {
-                    prKeyboardController?.show()
-                    runCatching { prImm?.showSoftInput(prHostView, InputMethodManager.SHOW_IMPLICIT) }
-                }
+                prKeyboardController?.show()
+                runCatching { prImm?.showSoftInput(prHostView, InputMethodManager.SHOW_IMPLICIT) }
             }
         }
     }
 
     OverlayBackdrop {
-        NeonModalCard(modifier = Modifier.testTag("player_roster_editor_overlay")) {
+        BoxWithConstraints(
+            modifier = Modifier.fillMaxSize(),
+            contentAlignment = Alignment.Center,
+        ) {
+            val isImeCompact = !prIsTv && maxHeight < 500.dp
+            NeonModalCard(
+                verticalPadding = if (isImeCompact) 10.dp else 18.dp,
+                horizontalPadding = if (isImeCompact) 14.dp else 18.dp,
+                modifier = Modifier.testTag("player_roster_editor_overlay"),
+            ) {
             Row(
                 modifier = Modifier.fillMaxWidth(),
                 horizontalArrangement = Arrangement.SpaceBetween,
@@ -3085,7 +3200,7 @@ fun PlayerRosterEditorOverlay(
                         color = TextWhiteDigit,
                         fontFamily = ChakraPetchFontFamily,
                         fontWeight = FontWeight.Bold,
-                        fontSize = 18.sp,
+                        fontSize = if (isImeCompact) 15.sp else 18.sp,
                     )
                 }
                 IconButton(
@@ -3095,15 +3210,18 @@ fun PlayerRosterEditorOverlay(
                     Icon(Icons.Filled.Close, contentDescription = stringResource(R.string.cd_close_roster), tint = TextCyanLabel)
                 }
             }
-            Text(
-                text = stringResource(R.string.roster_editor_hint, MAX_PLAYER_ROSTER_SIZE),
-                color = TextMutedBlue,
-                fontSize = 11.sp,
-                modifier = Modifier.fillMaxWidth(),
-            )
+            if (!isImeCompact) {
+                Text(
+                    text = stringResource(R.string.roster_editor_hint, MAX_PLAYER_ROSTER_SIZE),
+                    color = TextMutedBlue,
+                    fontSize = 11.sp,
+                    modifier = Modifier.fillMaxWidth(),
+                )
+            }
 
-            Spacer(modifier = Modifier.height(10.dp))
+            Spacer(modifier = Modifier.height(if (isImeCompact) 4.dp else 10.dp))
 
+            if (!(isImeCompact && editingName != null)) {
             val newPlayerFocusManager = LocalFocusManager.current
             OutlinedTextField(
                 value = newPlayerDraft,
@@ -3210,6 +3328,7 @@ fun PlayerRosterEditorOverlay(
                     )
                 }
             }
+            }
 
             if (notice != null) {
                 Spacer(modifier = Modifier.height(6.dp))
@@ -3244,9 +3363,11 @@ fun PlayerRosterEditorOverlay(
                 }
             } else {
                 LazyColumn(
+                    state = rosterListState,
                     modifier = Modifier
                         .fillMaxWidth()
-                        .heightIn(max = 260.dp),
+                        .weight(1f, fill = false)
+                        .heightIn(min = 68.dp, max = 260.dp),
                     verticalArrangement = Arrangement.spacedBy(6.dp),
                 ) {
                     itemsIndexed(roster, key = { _, name -> name }) { idx, name ->
@@ -3446,6 +3567,7 @@ fun PlayerRosterEditorOverlay(
                     .fillMaxWidth()
                     .testTag("done_roster_editor_button"),
             )
+            }
         }
     }
 }

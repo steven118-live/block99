@@ -278,4 +278,9 @@ MP3, AAC, WAV, M4A, OGG, FLAC 파일을 넣은 뒤 다시 검색을 눌러주세
     <string name="cd_next_track">다음 곡</string>
     <string name="cd_volume_down">%1$s 줄이기</string>
     <string name="cd_volume_up">%1$s 높이기</string>
+    <string name="cd_play_music">음악 재생</string>
+    <string name="cd_pause_music">음악 일시정지</string>
+    <string name="cd_cycle_play_mode">재생 모드 전환</string>
+    <string name="btn_preview_play_music">음악 재생</string>
+    <string name="btn_preview_pause_music">재생 중지</string>
 </resources>
