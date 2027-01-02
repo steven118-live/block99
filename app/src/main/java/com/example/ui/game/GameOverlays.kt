@@ -86,6 +86,7 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
+import androidx.compose.runtime.withFrameNanos
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
@@ -102,7 +103,12 @@ import androidx.compose.ui.input.key.onPreviewKeyEvent
 import androidx.compose.ui.input.key.type
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalFocusManager
+import androidx.compose.ui.platform.LocalSoftwareKeyboardController
+import androidx.compose.ui.platform.LocalView
 import androidx.compose.ui.platform.testTag
+import android.content.Context
+import android.view.inputmethod.InputMethodManager
+import kotlinx.coroutines.delay
 import kotlin.math.roundToInt
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.font.FontWeight
@@ -3039,9 +3045,28 @@ fun PlayerRosterEditorOverlay(
     val isNewDuplicate = trimmedNew.isNotEmpty() && roster.any { it.equals(trimmedNew, ignoreCase = true) }
 
     val prContext = LocalContext.current
+    val prHostView = LocalView.current
+    val prKeyboardController = LocalSoftwareKeyboardController.current
+    val prImm = remember(prContext) { prContext.getSystemService(Context.INPUT_METHOD_SERVICE) as? InputMethodManager }
     val prIsTv = remember(prContext) { isTelevisionDevice(prContext) }
     val prFocus = remember { FocusRequester() }
+    val editInputFocus = remember { FocusRequester() }
+    var restoreRowFocusName by remember { mutableStateOf<String?>(null) }
     LaunchedEffect(prIsTv) { if (prIsTv) runCatching { prFocus.requestFocus() } }
+    LaunchedEffect(editingName) {
+        if (editingName != null) {
+            withFrameNanos { }
+            runCatching { editInputFocus.requestFocus() }
+            prKeyboardController?.show()
+            if (prIsTv) {
+                delay(80L)
+                if (editingName != null) {
+                    prKeyboardController?.show()
+                    runCatching { prImm?.showSoftInput(prHostView, InputMethodManager.SHOW_IMPLICIT) }
+                }
+            }
+        }
+    }
 
     OverlayBackdrop {
         NeonModalCard(modifier = Modifier.testTag("player_roster_editor_overlay")) {
@@ -3262,6 +3287,7 @@ fun PlayerRosterEditorOverlay(
                                     shape = RoundedCornerShape(8.dp),
                                     modifier = Modifier
                                         .weight(1f)
+                                        .focusRequester(editInputFocus)
                                         .tvTextFieldFocusNavigation()
                                         .testTag("roster_edit_input_$idx"),
                                 )
@@ -3272,9 +3298,11 @@ fun PlayerRosterEditorOverlay(
                                         .tvFocusHighlight(CircleShape)
                                         .clip(CircleShape)
                                         .clickable {
+                                            val targetName = editDraft.trim().ifEmpty { name }
                                             onRenamePlayer(name, editDraft)
                                             editingName = null
                                             editDraft = ""
+                                            restoreRowFocusName = targetName
                                         }
                                         .testTag("roster_save_edit_$idx"),
                                     contentAlignment = Alignment.Center,
@@ -3295,6 +3323,7 @@ fun PlayerRosterEditorOverlay(
                                         .clickable {
                                             editingName = null
                                             editDraft = ""
+                                            restoreRowFocusName = name
                                         }
                                         .testTag("roster_cancel_edit_$idx"),
                                     contentAlignment = Alignment.Center,
@@ -3307,6 +3336,14 @@ fun PlayerRosterEditorOverlay(
                                     )
                                 }
                             } else {
+                                val rowEditFocus = remember(name) { FocusRequester() }
+                                LaunchedEffect(restoreRowFocusName, name) {
+                                    if (restoreRowFocusName == name) {
+                                        withFrameNanos { }
+                                        runCatching { rowEditFocus.requestFocus() }
+                                        restoreRowFocusName = null
+                                    }
+                                }
                                 Row(
                                     modifier = Modifier
                                         .weight(1f)
@@ -3360,6 +3397,7 @@ fun PlayerRosterEditorOverlay(
                                     modifier = Modifier
                                         .minimumInteractiveComponentSize()
                                         .size(32.dp)
+                                        .focusRequester(rowEditFocus)
                                         .tvFocusHighlight(CircleShape)
                                         .clip(CircleShape)
                                         .clickable {
