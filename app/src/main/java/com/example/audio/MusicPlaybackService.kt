@@ -15,11 +15,13 @@ import android.media.MediaMetadata
 import android.media.session.MediaSession
 import android.media.session.PlaybackState
 import android.os.Build
+import android.os.Bundle
 import android.os.IBinder
 import androidx.core.app.ServiceCompat
 import androidx.core.content.ContextCompat
 import com.example.MainActivity
 import com.example.R
+import com.example.data.PlaylistPlayMode
 
 data class MusicNotificationState(
     val active: Boolean = false,
@@ -27,6 +29,8 @@ data class MusicNotificationState(
     val title: String = "",
     val subtitle: String = "",
     val hasPrevNext: Boolean = false,
+    val showPlayMode: Boolean = false,
+    val playMode: PlaylistPlayMode = PlaylistPlayMode.ORDER,
 )
 
 interface MusicPlaybackCallbacks {
@@ -35,6 +39,7 @@ interface MusicPlaybackCallbacks {
     fun onPause()
     fun onPrevious()
     fun onNext()
+    fun onCyclePlayMode()
     fun onStop()
 }
 
@@ -48,6 +53,7 @@ object MusicPlaybackController {
     internal const val ACTION_PLAY_PAUSE = "com.example.action.MUSIC_PLAY_PAUSE"
     internal const val ACTION_PREV = "com.example.action.MUSIC_PREV"
     internal const val ACTION_NEXT = "com.example.action.MUSIC_NEXT"
+    internal const val ACTION_CYCLE_PLAY_MODE = "com.example.action.MUSIC_CYCLE_PLAY_MODE"
     internal const val ACTION_STOP = "com.example.action.MUSIC_STOP"
 
     @Volatile
@@ -83,13 +89,10 @@ object MusicPlaybackController {
             action = ACTION_UPDATE
         }
         try {
-            if (state.isPlaying) {
-                ContextCompat.startForegroundService(appContext, intent)
-            } else if (prev.active) {
-                appContext.startService(intent)
-            } else {
-                // Only start a paused notification when already running or explicitly allowed
-                ContextCompat.startForegroundService(appContext, intent)
+            when {
+                state.isPlaying -> ContextCompat.startForegroundService(appContext, intent)
+                prev.active -> appContext.startService(intent)
+                else -> return // Avoid spinning up an empty FGS just to render a paused card
             }
         } catch (_: Throwable) {
             runCatching { appContext.startService(intent) }
@@ -111,6 +114,7 @@ class MusicPlaybackService : Service() {
     private var notificationManager: NotificationManager? = null
     private var artworkBitmap: Bitmap? = null
     private var isInForeground = false
+    private var hasPromotedForeground = false
 
     override fun onCreate() {
         super.onCreate()
@@ -138,6 +142,10 @@ class MusicPlaybackService : Service() {
                 MusicPlaybackController.callbacks?.onNext()
                 renderCurrentState()
             }
+            MusicPlaybackController.ACTION_CYCLE_PLAY_MODE -> {
+                MusicPlaybackController.callbacks?.onCyclePlayMode()
+                renderCurrentState()
+            }
             MusicPlaybackController.ACTION_STOP -> {
                 MusicPlaybackController.callbacks?.onStop()
                 stopServiceCleanly()
@@ -160,17 +168,13 @@ class MusicPlaybackService : Service() {
     }
 
     override fun onDestroy() {
-        runCatching {
-            mediaSession?.isActive = false
-            mediaSession?.release()
-        }
-        mediaSession = null
+        teardownSessionAndNotification()
         artworkBitmap = null
-        isInForeground = false
         super.onDestroy()
     }
 
     private fun setupMediaSession() {
+        if (mediaSession != null) return
         val session = MediaSession(this, "NeonBlocks99Music")
         session.setCallback(object : MediaSession.Callback() {
             override fun onPlay() {
@@ -193,13 +197,27 @@ class MusicPlaybackService : Service() {
                 renderCurrentState()
             }
 
+            override fun onCustomAction(action: String, extras: Bundle?) {
+                when (action) {
+                    CUSTOM_ACTION_CYCLE_PLAY_MODE -> {
+                        MusicPlaybackController.callbacks?.onCyclePlayMode()
+                        renderCurrentState()
+                    }
+                    CUSTOM_ACTION_STOP -> {
+                        MusicPlaybackController.callbacks?.onStop()
+                        stopServiceCleanly()
+                    }
+                }
+            }
+
             override fun onStop() {
                 MusicPlaybackController.callbacks?.onStop()
                 stopServiceCleanly()
             }
         })
         session.setSessionActivity(createContentIntent())
-        session.isActive = true
+        // Activate the session only after metadata & playback state are populated in updateMediaSession()
+        // so SystemUI never displays an empty "Media playback" placeholder page.
         mediaSession = session
     }
 
@@ -231,21 +249,25 @@ class MusicPlaybackService : Service() {
         updateMediaSession(state)
         val notification = buildNotification(state)
 
-        if (state.isPlaying) {
-            startForegroundSafe(notification)
-        } else if (isInForeground) {
-            // Keep the mini player visible on lock screen & notification shade when paused
-            // so the user can resume with one tap, while letting the OS reclaim FGS status.
-            notificationManager?.notify(NOTIFICATION_ID, notification)
-            ServiceCompat.stopForeground(this, ServiceCompat.STOP_FOREGROUND_DETACH)
-            isInForeground = false
-        } else {
-            // When launched via startForegroundService while paused, briefly promote then detach
-            // so Android never raises ForegroundServiceDidNotStartInTimeException.
-            startForegroundSafe(notification)
-            notificationManager?.notify(NOTIFICATION_ID, notification)
-            ServiceCompat.stopForeground(this, ServiceCompat.STOP_FOREGROUND_DETACH)
-            isInForeground = false
+        when {
+            state.isPlaying -> {
+                startForegroundSafe(notification)
+            }
+            isInForeground -> {
+                // Keep the single MediaStyle card visible when paused so the user can resume or
+                // switch play mode with one tap, while letting the OS release foreground priority.
+                notificationManager?.notify(NOTIFICATION_ID, notification)
+                ServiceCompat.stopForeground(this, ServiceCompat.STOP_FOREGROUND_DETACH)
+                isInForeground = false
+            }
+            !hasPromotedForeground -> {
+                startForegroundSafe(notification)
+                ServiceCompat.stopForeground(this, ServiceCompat.STOP_FOREGROUND_DETACH)
+                isInForeground = false
+            }
+            else -> {
+                notificationManager?.notify(NOTIFICATION_ID, notification)
+            }
         }
     }
 
@@ -258,19 +280,48 @@ class MusicPlaybackService : Service() {
         try {
             ServiceCompat.startForeground(this, NOTIFICATION_ID, notification, fgsType)
             isInForeground = true
+            hasPromotedForeground = true
         } catch (_: Throwable) {
             notificationManager?.notify(NOTIFICATION_ID, notification)
         }
     }
 
-    private fun stopServiceCleanly() {
+    private fun teardownSessionAndNotification() {
         runCatching {
+            mediaSession?.setPlaybackState(
+                PlaybackState.Builder()
+                    .setState(PlaybackState.STATE_NONE, PlaybackState.PLAYBACK_POSITION_UNKNOWN, 0f)
+                    .build(),
+            )
             mediaSession?.isActive = false
+            mediaSession?.release()
+        }
+        mediaSession = null
+        runCatching {
             ServiceCompat.stopForeground(this, ServiceCompat.STOP_FOREGROUND_REMOVE)
         }
         isInForeground = false
-        notificationManager?.cancel(NOTIFICATION_ID)
+        hasPromotedForeground = false
+        runCatching {
+            notificationManager?.cancel(NOTIFICATION_ID)
+        }
+    }
+
+    private fun stopServiceCleanly() {
+        teardownSessionAndNotification()
         stopSelf()
+    }
+
+    private fun playModeIconRes(mode: PlaylistPlayMode): Int = when (mode) {
+        PlaylistPlayMode.ORDER -> R.drawable.ic_notif_repeat
+        PlaylistPlayMode.REPEAT_ONE -> R.drawable.ic_notif_repeat_one
+        PlaylistPlayMode.SHUFFLE -> R.drawable.ic_notif_shuffle
+    }
+
+    private fun playModeLabel(mode: PlaylistPlayMode): String = when (mode) {
+        PlaylistPlayMode.ORDER -> getString(R.string.playlist_repeat_badge_all)
+        PlaylistPlayMode.REPEAT_ONE -> getString(R.string.playlist_repeat_badge_one)
+        PlaylistPlayMode.SHUFFLE -> getString(R.string.playlist_repeat_badge_shuffle)
     }
 
     private fun updateMediaSession(state: MusicNotificationState) {
@@ -298,16 +349,38 @@ class MusicPlaybackService : Service() {
                 PlaybackState.ACTION_SKIP_TO_PREVIOUS or
                 PlaybackState.ACTION_SKIP_TO_NEXT
         }
-        val playbackState = PlaybackState.Builder()
+
+        val stateBuilder = PlaybackState.Builder()
             .setActions(actions)
             .setState(
                 if (state.isPlaying) PlaybackState.STATE_PLAYING else PlaybackState.STATE_PAUSED,
                 PlaybackState.PLAYBACK_POSITION_UNKNOWN,
                 if (state.isPlaying) 1.0f else 0.0f,
             )
-            .build()
-        session.setPlaybackState(playbackState)
-        session.isActive = true
+
+        // Android 13+ SystemUI Media Player renders these custom actions directly inside the
+        // notification shade & lock-screen card alongside Prev / Play-Pause / Next.
+        if (state.showPlayMode) {
+            stateBuilder.addCustomAction(
+                PlaybackState.CustomAction.Builder(
+                    CUSTOM_ACTION_CYCLE_PLAY_MODE,
+                    playModeLabel(state.playMode),
+                    playModeIconRes(state.playMode),
+                ).build(),
+            )
+        }
+        stateBuilder.addCustomAction(
+            PlaybackState.CustomAction.Builder(
+                CUSTOM_ACTION_STOP,
+                getString(R.string.notif_music_stop),
+                R.drawable.ic_notif_close,
+            ).build(),
+        )
+
+        session.setPlaybackState(stateBuilder.build())
+        if (!session.isActive) {
+            session.isActive = true
+        }
     }
 
     private fun buildNotification(state: MusicNotificationState): Notification {
@@ -336,31 +409,68 @@ class MusicPlaybackService : Service() {
             createServiceIntent(MusicPlaybackController.ACTION_STOP, REQ_STOP),
         ).build()
 
+        val playModeAction = if (state.showPlayMode) {
+            Notification.Action.Builder(
+                Icon.createWithResource(this, playModeIconRes(state.playMode)),
+                playModeLabel(state.playMode),
+                createServiceIntent(MusicPlaybackController.ACTION_CYCLE_PLAY_MODE, REQ_PLAY_MODE),
+            ).build()
+        } else {
+            null
+        }
+
         val mediaStyle = Notification.MediaStyle()
         mediaSession?.sessionToken?.let { token ->
             mediaStyle.setMediaSession(token)
         }
 
-        if (state.hasPrevNext) {
-            val prevAction = Notification.Action.Builder(
-                Icon.createWithResource(this, R.drawable.ic_notif_prev),
-                getString(R.string.cd_prev_track),
-                createServiceIntent(MusicPlaybackController.ACTION_PREV, REQ_PREV),
-            ).build()
-            val nextAction = Notification.Action.Builder(
-                Icon.createWithResource(this, R.drawable.ic_notif_next),
-                getString(R.string.cd_next_track),
-                createServiceIntent(MusicPlaybackController.ACTION_NEXT, REQ_NEXT),
-            ).build()
-            builder.addAction(prevAction)
-            builder.addAction(playPauseAction)
-            builder.addAction(nextAction)
-            builder.addAction(stopAction)
-            mediaStyle.setShowActionsInCompactView(0, 1, 2)
-        } else {
-            builder.addAction(playPauseAction)
-            builder.addAction(stopAction)
-            mediaStyle.setShowActionsInCompactView(0, 1)
+        when {
+            state.hasPrevNext && playModeAction != null -> {
+                val prevAction = Notification.Action.Builder(
+                    Icon.createWithResource(this, R.drawable.ic_notif_prev),
+                    getString(R.string.cd_prev_track),
+                    createServiceIntent(MusicPlaybackController.ACTION_PREV, REQ_PREV),
+                ).build()
+                val nextAction = Notification.Action.Builder(
+                    Icon.createWithResource(this, R.drawable.ic_notif_next),
+                    getString(R.string.cd_next_track),
+                    createServiceIntent(MusicPlaybackController.ACTION_NEXT, REQ_NEXT),
+                ).build()
+                builder.addAction(playModeAction)
+                builder.addAction(prevAction)
+                builder.addAction(playPauseAction)
+                builder.addAction(nextAction)
+                builder.addAction(stopAction)
+                mediaStyle.setShowActionsInCompactView(1, 2, 3)
+            }
+            state.hasPrevNext -> {
+                val prevAction = Notification.Action.Builder(
+                    Icon.createWithResource(this, R.drawable.ic_notif_prev),
+                    getString(R.string.cd_prev_track),
+                    createServiceIntent(MusicPlaybackController.ACTION_PREV, REQ_PREV),
+                ).build()
+                val nextAction = Notification.Action.Builder(
+                    Icon.createWithResource(this, R.drawable.ic_notif_next),
+                    getString(R.string.cd_next_track),
+                    createServiceIntent(MusicPlaybackController.ACTION_NEXT, REQ_NEXT),
+                ).build()
+                builder.addAction(prevAction)
+                builder.addAction(playPauseAction)
+                builder.addAction(nextAction)
+                builder.addAction(stopAction)
+                mediaStyle.setShowActionsInCompactView(0, 1, 2)
+            }
+            playModeAction != null -> {
+                builder.addAction(playModeAction)
+                builder.addAction(playPauseAction)
+                builder.addAction(stopAction)
+                mediaStyle.setShowActionsInCompactView(0, 1, 2)
+            }
+            else -> {
+                builder.addAction(playPauseAction)
+                builder.addAction(stopAction)
+                mediaStyle.setShowActionsInCompactView(0, 1)
+            }
         }
 
         builder
@@ -371,10 +481,16 @@ class MusicPlaybackService : Service() {
             .setDeleteIntent(createServiceIntent(MusicPlaybackController.ACTION_STOP, REQ_DELETE))
             .setVisibility(Notification.VISIBILITY_PUBLIC)
             .setOnlyAlertOnce(true)
+            .setLocalOnly(true)
+            .setAutoCancel(false)
             .setOngoing(state.isPlaying)
             .setShowWhen(false)
             .setCategory(Notification.CATEGORY_TRANSPORT)
             .setStyle(mediaStyle)
+
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) {
+            builder.setForegroundServiceBehavior(Notification.FOREGROUND_SERVICE_IMMEDIATE)
+        }
 
         artworkBitmap?.let { builder.setLargeIcon(it) }
 
@@ -414,5 +530,8 @@ class MusicPlaybackService : Service() {
         private const val REQ_NEXT = 103
         private const val REQ_STOP = 104
         private const val REQ_DELETE = 105
+        private const val REQ_PLAY_MODE = 106
+        private const val CUSTOM_ACTION_CYCLE_PLAY_MODE = "com.example.custom.CYCLE_PLAY_MODE"
+        private const val CUSTOM_ACTION_STOP = "com.example.custom.STOP"
     }
 }

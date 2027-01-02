@@ -219,6 +219,10 @@ class GameViewModel(
             nextPlaylistTrack()
         }
 
+        override fun onCyclePlayMode() {
+            cyclePlaylistPlayMode(notifyService = false)
+        }
+
         override fun onStop() {
             _homeMusicPreview.value = false
             _homeMusicSessionActive.value = false
@@ -226,7 +230,9 @@ class GameViewModel(
             if (engine.snapshot().phase == GamePhase.READY) {
                 audioEngine.setMusicPlaying(false)
             }
-            MusicPlaybackController.stop(customMusicStore.context)
+            MusicPlaybackController.updateStateOnly(
+                MusicNotificationState(active = false, isPlaying = false),
+            )
         }
     }
 
@@ -511,12 +517,19 @@ class GameViewModel(
     }
 
     fun cyclePlaylistPlayMode() {
+        cyclePlaylistPlayMode(notifyService = true)
+    }
+
+    private fun cyclePlaylistPlayMode(notifyService: Boolean) {
         val next = _settings.value.playMode.next()
         _settings.update {
             it.copy(
                 playMode = next,
                 repeatSingleTrack = (next == PlaylistPlayMode.REPEAT_ONE),
             )
+        }
+        if (_homeMusicSessionActive.value) {
+            syncMusicNotification(notifyService = notifyService)
         }
         viewModelScope.launch {
             preferences.setPlaylistPlayMode(next)
@@ -1019,6 +1032,8 @@ class GameViewModel(
             title = title,
             subtitle = subtitle,
             hasPrevNext = hasPrevNext,
+            showPlayMode = useCustom,
+            playMode = currentSettings.playMode,
         )
         if (notifyService) {
             MusicPlaybackController.startOrUpdate(context = context, state = state)
